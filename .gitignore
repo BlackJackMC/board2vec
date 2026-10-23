@@ -1,1 +1,15 @@
 .env
+.DS_Store
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# VS Code local settings
+.vscode/
+
+# YOLOE temporary files
+mobileclip2_b.ts
+.mobileclip2_b.ts.*.part
+mobileclip2_b.ts.corrupt
