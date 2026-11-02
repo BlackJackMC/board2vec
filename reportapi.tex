@@ -1,0 +1,101 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage[T5]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{enumitem}
+\usepackage{hyperref}
+\usepackage{float}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usepackage{listings}
+\usepackage{caption}
+\usepackage{indentfirst}
+\usetikzlibrary{arrows.meta,shapes.geometric,positioning}
+
+
+\definecolor{processfill}{HTML}{F5F3FF}
+\definecolor{processline}{HTML}{9B8ADE}
+\definecolor{processtext}{HTML}{39315F}
+\definecolor{decisionfill}{HTML}{FFF1F4}
+\definecolor{decisionline}{HTML}{E59AAA}
+\definecolor{decisiontext}{HTML}{793B4B}
+\definecolor{outputfill}{HTML}{E9FAF6}
+\definecolor{outputline}{HTML}{65B8A5}
+\definecolor{outputtext}{HTML}{20594F}
+\definecolor{edgecolor}{HTML}{8491A5}
+\definecolor{codebg}{HTML}{F5F6F8}
+\definecolor{codeframe}{HTML}{D7DCE4}
+
+\hypersetup{colorlinks=true,linkcolor=blue,urlcolor=blue,citecolor=blue}
+\setcounter{tocdepth}{3}
+\setlist[itemize]{itemsep=2pt,topsep=3pt,leftmargin=*}
+\setlist[enumerate]{itemsep=2pt,topsep=3pt,leftmargin=*}
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.15}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{B}[1]{>{\bfseries\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\graphicspath{{Figures/}}
+\lstset{
+  basicstyle=\ttfamily\small,
+  breaklines=true,
+  frame=single,
+  rulecolor=\color{codeframe},
+  backgroundcolor=\color{codebg},
+  showstringspaces=false,
+  columns=fullflexible,
+  keepspaces=true,
+  xleftmargin=3pt,
+  xrightmargin=3pt
+}
+\newcommand{\draftlabel}{\textcolor{orange!75!black}{\textbf{DRAFT / NOT APPROVED}}}
+\newcommand{\sourcepath}[1]{\texttt{\small #1}}
+
+\begin{document}
+\include{cover.tex}
+\pagenumbering{roman}
+\tableofcontents
+\clearpage
+\pagenumbering{arabic}
+
+\section*{Document Status and Reading Guide}
+\addcontentsline{toc}{section}{Document Status and Reading Guide}
+
+This is a working API specification draft. It is based on the supplied project documentation, prototype code, and video/keyframe annotations. These materials do not contain an approved API contract, OpenAPI file, Postman collection, endpoint list, or agreed operational policy.
+
+Endpoint paths and JSON examples are therefore concrete \textbf{discussion proposals}, not claims that the backend already implements them. Unresolved decisions are consolidated in Appendix A, the Decision Register. Internal Python return values and the sample XML annotation format are evidence about current artifacts, not automatically the public API schema.
+
+\begin{table}[H]
+\centering
+\begin{tabularx}{\textwidth}{|B{0.25\textwidth}|Y|}
+\toprule
+Document field & Value \\
+\midrule
+Project & BOARD2VEC whiteboard digitization and SVG export \\
+\hline
+Document & API specification for whiteboard processing and SVG export \\
+\hline
+Version / status & Draft 0.1 / \draftlabel \\
+\hline
+Prepared & October 2026 \\
+\hline
+Audience & Frontend and backend developers, tester, project approver \\
+\hline
+Source boundary & Supplied project and dataset materials \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\input{chapters/01-introduction-architecture.tex}
+\input{chapters/02-workflow-conventions.tex}
+\input{chapters/03-endpoints-schemas.tex}
+\input{chapters/04-operations-approval.tex}
+
+\end{document}
