@@ -1,44 +1,50 @@
-# 009. Define the MVP scope for the November 8 prototype demo
+# 009. Define the MVP Scope for Prototype Demo
 
-**Date**: 28/10/2026  
-**Status**: **Drafted**/Under review/Accepted
+**Date:** 29/10/2026
+
+**Last updated:** 01/11/2026
+
+**Status:** **Drafted** / Under Review / Accepted
 
 ## Context
-The long-term goal is to convert whiteboard content from video into SVG and update it as the board changes. This requires both image vectorization and temporal processing, including frame selection, occlusion handling, and tracking additions and erasures.
-
-For the November 8, 2026 prototype demo, we need a bounded end-to-end workflow that validates the models selected in ADR-003 and the frontend/backend integration. Processing an entire video continuously would introduce additional dependencies before the image-to-SVG pipeline has been validated.
+The November 8 demo will validate the backend pipeline and the models selected in ADR-003 through API requests. To reduce scope, the MVP will process one selected frame instead of an entire video. Frontend development and frontend/backend integration are deferred.
 
 ## Decision
-We propose the following MVP workflow:
+The MVP will follow this workflow:
 
-**Upload a short video → manually select a frame → convert whiteboard content to SVG → preview and download the result.**
+**Upload video through the API → Submit a timestamp → Extract the selected frame → Convert whiteboard to SVG → Retrieve the SVG result.**
 
-### Included capabilities
-- Upload and preview a video, seek to a timestamp, and select one frame for processing.
-- Detect the whiteboard and correct its perspective using OpenCV.
-- Detect content regions using **fine-tuned PSENet**, classify handwriting and sketches using zero-shot CLIP, and route them to InkSight or DeepSketch respectively.
-- Map region vectors into a shared board coordinate system and compose a standalone SVG. Retain coordinate transforms for alignment with the source frame.
-- Provide a React + Vite interface with processing status, source/result comparison, zoom/pan, and SVG download, backed by the Python/FastAPI monolith.
-- Handle invalid uploads, missing whiteboards, empty boards, uncertain regions, and processing failures explicitly.
+### In Scope
+- Upload a short video through the API and extract a frame at a manually supplied timestamp.
+- Detect and straighten the whiteboard using OpenCV.
+- Detect content regions using **fine-tuned PSENet**, classify handwriting and sketches using **zero-shot CLIP**, and process them with **InkSight/DeepSketch**.
+- Combine all vector results into one SVG while keeping their correct positions and sizes.
+- Expose the pipeline through a **Python/FastAPI** backend with documented requests, result retrieval, and explicit processing status or errors.
+- Handle invalid videos, missing or empty whiteboards, unclear regions, and processing errors.
+- Define supported video formats, duration, and file-size limits; manage temporary files.
+- Provide reproducible API examples, sample SVG outputs, processing-time measurements, and known limitations.
 
-The video is an input source for selecting a still image. Each selected frame is processed independently; the MVP does not maintain a board state across frames. Vectorization adapters must produce SVG paths rather than embedding the original raster image as the result.
+Each selected frame is processed separately. The final SVG must contain vector paths, not just an embedded image.
 
-### Deferred capabilities
-- Automatic keyframe selection and lecturer-action-based selection.
-- Live camera input and realtime streaming.
-- Continuous SVG updates, region tracking, and detection of additions or erasures over time.
-- SVG editing and reconstruction of content hidden by the lecturer.
+### Out Scope
 
-### Delivery and validation
-Before accepting this ADR, the team will agree on supported video formats, maximum duration and file size, the demo environment, and measurable completion criteria. Record processing time and output quality on agreed samples without committing to realtime performance.
+- Frontend/UI development, video playback controls, interactive previews, zoom/pan, and frontend/backend integration.
+- Automatic frame selection.
+- Live camera and realtime processing.
+- Continuous board updates and SVG editing.
 
-The demo must complete the included workflow using the actual pipeline, with a downloadable SVG that opens correctly and preserves the layout of supported content. Document failures and limitations. Keep a selected still-image input as a fallback for the demo; this fallback does not count as completion of the video workflow.
+### MVP Completion Criteria
+- A supported video can be uploaded and a valid timestamp submitted through the documented API.
+- The actual pipeline, including fine-tuned PSENet, produces a valid SVG with correctly placed regions on agreed samples.
+- The SVG can be retrieved and opened in an external viewer for verification.
+- Invalid inputs and pipeline failures return documented errors, and tests cover the complete API workflow.
+- Setup instructions, model checkpoint references, evaluation results, and remaining limitations are documented.
 
-Record task owners, dependencies, and detailed acceptance checks in the linked implementation issues. Keep image processing independent of the upload interface so that future video and camera workflows can reuse it. Preserve per-region identifiers, geometry, labels, vectors, source timestamps, and coordinate transforms as the basis for later temporal processing.
 
 ## Trade-offs
-- **Manageable integration scope:** Manual frame selection reduces temporal-processing work, while adding video upload and decoding still requires input limits and error handling.
-- **Useful demonstration with limited automation:** The MVP demonstrates video-frame-to-SVG conversion, but does not validate automatic frame selection, continuous board reconstruction, or realtime readiness.
-- **Reuse for later development:** The image pipeline and region outputs can be reused. Temporal matching, occlusion handling, update scheduling, and performance optimization remain additional work.
-- **Model feasibility remains a dependency:** Fine-tuning PSENet and integrating InkSight/DeepSketch are required work. Choosing this scope does not establish that their quality or speed is sufficient; evaluation results must be reported.
-- **Controlled demo coverage:** Short, clear videos make validation practical, but results must not be generalized to long recordings, moving cameras, or heavily occluded boards without further evaluation.
+- **Simpler workflow:** Manual frame selection reduces complexity, but video upload still needs to be handled.
+- **Limited features:** The MVP shows frame-to-SVG conversion, not realtime or continuous processing.
+- **Backend validation:** API-based demonstrations validate processing and integration between backend modules. User experience and frontend integration will require separate validation later.
+- **Future development:** The image processing pipeline can be reused for more advanced features.
+- **Model requirements:** PSENet, InkSight, and DeepSketch still need to be integrated and tested.
+- **Testing limits:** Good results on short, clear videos do not guarantee the same results on longer or more difficult videos.
