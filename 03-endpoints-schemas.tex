@@ -1,0 +1,138 @@
+\section{Endpoint Catalogue}
+
+\subsection{Endpoint inventory and approval status}
+The following paths are proposed for discussion. They do not appear in the backend snapshot and must be reviewed before frontend implementation.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{|B{0.12\textwidth}|>{\ttfamily\raggedright\arraybackslash}p{0.36\textwidth}|Y|}
+\toprule
+Method & Proposed path & Purpose and status \\
+\midrule
+POST & /api/\allowbreak v1/\allowbreak whiteboards/\allowbreak process & Submit one image/keyframe for analysis; proposed synchronous MVP candidate. \\
+\hline
+GET & /api/\allowbreak v1/\allowbreak jobs/\allowbreak \{job\_\allowbreak id\} & Poll a long-running request if asynchronous processing is selected; conditional proposal. \\
+\hline
+GET & /api/\allowbreak v1/\allowbreak whiteboards/\allowbreak \{board\_\allowbreak id\}/\allowbreak svg & Download a composed SVG if results are persisted as board resources; conditional proposal. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Proposed image-processing endpoint}
+\textbf{Proposed operation:} \texttt{POST /api/v1/whiteboards/process}. The request accepts one image/keyframe and returns a normalized result after processing. This is suitable only for the first image-based MVP if measured processing time fits the approved client timeout. It is not appropriate to promise synchronous behavior for full video processing before performance is measured.
+
+\paragraph{Rationale (proposal):} The project materials prioritize delivering an MVP quickly and record processing within 30 seconds as a success criterion. According to the MVP Prototype Scope in ADR-009, the user workflow allows selecting a single video frame on the client UI, which is then submitted to the \texttt{POST /api/v1/whiteboards/process} endpoint as an independent still image. A synchronous request is therefore a candidate for a single still image when measured end-to-end time fits the client timeout; asynchronous processing remains a candidate for longer video jobs. The supplied materials do not record an approved sync/async decision \cite{mainrepo,reportone}.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{|B{0.20\textwidth}|P{0.24\textwidth}|Y|}
+\toprule
+Part & Draft value & Status / note \\
+\midrule
+Method and path & \texttt{POST /api/\allowbreak v1/\allowbreak whiteboards/\allowbreak process} & Proposed, unapproved. \\
+\hline
+Content type & \texttt{multipart/\allowbreak form-data} & Proposed for binary image upload. \\
+\hline
+Required field & \texttt{file} & Proposed; confirm accepted media types. \\
+\hline
+Success status & \texttt{200 OK} & Applies only to synchronous proposal. \\
+\hline
+Response body & JSON with board geometry, regions, and SVG content/reference & Schema proposal in Section 6. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Illustrative request (replace host and route after approval):
+\begin{lstlisting}
+curl -X POST "https://<api-host>/api/v1/whiteboards/process" \
+  -H "Accept: application/json" \
+  -F "file=@sample-keyframe-6442.png"
+\end{lstlisting}
+
+\subsection{Optional asynchronous status and SVG export}
+If video or high-resolution processing may exceed the user-interface request window, an asynchronous job model is an alternative:
+\begin{enumerate}
+  \item \texttt{POST /api/v1/whiteboards/process} returns \texttt{202 Accepted} and a \texttt{job\_id}.
+  \item \texttt{GET /api/v1/jobs/\{job\_id\}} returns a proposed state: \texttt{queued}, \texttt{processing}, \texttt{completed}, or \texttt{failed}.
+  \item After completion, the response provides a result identifier or SVG download URL.
+\end{enumerate}
+A separate export route could return the final document with \texttt{Content-Type: image/svg+xml}. The pipeline includes SVG composition, but the supplied files do not specify a route, persistence model, expiration, or whether SVG is embedded in JSON or downloaded as a file \cite{mainrepo}.
+
+
+\section{Data Schemas}
+
+\subsection{Input schema}
+The example request below is a proposed image-based contract. No request schema exists in the supplied code. The sample workbook identifies videos using IDs and train/test flags, while annotation samples identify lectures and video files in XML \cite{dataset}. These are dataset fields, not mandatory API fields.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{|>{\ttfamily\bfseries\raggedright\arraybackslash}p{0.23\textwidth}|P{0.19\textwidth}|Y|}
+\toprule
+Field & Type & Requirement / definition \\
+\midrule
+file & Binary file & Required in proposed image mode; extension and MIME allowlist TBD. \\
+\hline
+source\_id & String & Optional client-provided identifier for tracing; acceptance TBD. \\
+\hline
+frame\_index & Integer & Optional only if a video frame is submitted; unit and origin TBD. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Board and content-region schema}
+The prototype's corner validator expects exactly four finite points ordered top-left, top-right, bottom-right, bottom-left, inside image bounds; it also rejects non-convex or very small quadrilaterals \cite{feature}. This gives evidence for a useful public corner convention, though the API must still decide whether coordinates use pixels or normalized values.
+
+The annotation XML stores portions using \texttt{X}, \texttt{Y}, \texttt{W}, \texttt{H}, and \texttt{Dark}. In the supplied \texttt{LectureMath\_\allowbreak 00000\_\allowbreak 000\_\allowbreak 001/\allowbreak portions.xml}, one sample contains 8 keyframes and 71 portions. For keyframe 6442, its first portion records \texttt{X=219}, \texttt{Y=309}, \texttt{W=607}, and \texttt{H=107}; the proposed JSON bounding box maps these names to \texttt{x=219}, \texttt{y=309}, \texttt{width=607}, and \texttt{height=107}. This is a field-name mapping from the supplied XML, not an approved public schema; coordinate origin and units remain unspecified \cite{dataset}.
+
+\begin{lstlisting}
+{
+  "board": {
+    "width": 1920,
+    "height": 1080,
+    "corners": [[120, 90], [1810, 105], [1795, 980], [100, 965]],
+    "corner_order": ["top_left", "top_right", "bottom_right", "bottom_left"]
+  },
+  "regions": [
+    {
+      "id": "region-001",
+      "content_type": "handwriting",
+      "bounding_box": {"x": 219, "y": 309, "width": 607, "height": 107},
+      "coordinate_space": "source_image_pixels"
+    }
+  ]
+}
+\end{lstlisting}
+All values above are illustrative and are not model predictions from the sample image. The XML is annotation data; no run output or ground-truth API response was supplied.
+
+\subsection{SVG and complete-result schema}
+The pipeline describes separate sketch-to-SVG and handwriting-to-SVG branches, followed by perspective mapping and composition \cite{mainrepo}. The API should identify canvas dimensions and preserve each region's location so the frontend can render or export the complete board.
+
+Two output encodings are reasonable: inline \texttt{svg\_content} in JSON for a small synchronous result, or \texttt{result\_url} to an \texttt{image/svg+xml} resource for larger/persisted output. The supplied project and dataset files contain no SVG output example, so neither representation is confirmed.
+
+\begin{lstlisting}
+{
+  "status": "completed",
+  "board_id": "board-example",
+  "processing_time_ms": 4200,
+  "source": {"width": 1920, "height": 1080, "frame_index": null},
+  "board": {
+    "width": 1690,
+    "height": 875,
+    "corners": [[120, 90], [1810, 105], [1795, 980], [100, 965]]
+  },
+  "regions": [
+    {
+      "id": "region-001",
+      "content_type": "handwriting",
+      "bounding_box": {"x": 219, "y": 309, "width": 607, "height": 107},
+      "svg_content": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 607 107\">...</svg>"
+    }
+  ],
+  "svg_content": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1690 875\">...</svg>"
+}
+\end{lstlisting}
+This is a schema illustration, not an observed response. Content types, field names, coordinate transforms, whether region SVGs are returned, and delivery of the composed SVG require approval.
+
