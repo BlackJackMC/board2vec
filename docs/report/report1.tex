@@ -1,0 +1,538 @@
+\documentclass[11pt, a4paper]{article}
+
+\usepackage[a4paper, margin=2.5cm]{geometry}
+\usepackage[T5]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[vietnamese,english]{babel}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{enumitem}
+\usepackage{hyperref}
+\usepackage{float}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usepackage{caption}
+\usetikzlibrary{arrows.meta, shapes.geometric, positioning}
+
+
+\definecolor{processfill}{HTML}{F5F3FF}
+\definecolor{processline}{HTML}{9B8ADE}
+\definecolor{processtext}{HTML}{39315F}
+\definecolor{decisionfill}{HTML}{FFF1F4}
+\definecolor{decisionline}{HTML}{E59AAA}
+\definecolor{decisiontext}{HTML}{793B4B}
+\definecolor{outputfill}{HTML}{E9FAF6}
+\definecolor{outputline}{HTML}{65B8A5}
+\definecolor{outputtext}{HTML}{20594F}
+\definecolor{edgecolor}{HTML}{8491A5}
+\hypersetup{colorlinks=true,linkcolor=blue,urlcolor=blue}
+\setcounter{tocdepth}{3}
+\setlist[itemize]{itemsep=2pt,topsep=2pt}
+\setlist[enumerate]{itemsep=2pt,topsep=2pt}
+
+\begin{document}
+
+\include{cover.tex}
+\pagenumbering{roman}
+\tableofcontents
+\clearpage
+\pagenumbering{arabic}
+
+% =================================================================
+% PART 1: PROJECT CHARTER
+% =================================================================
+\section{Project Charter}
+
+\subsection{Computational Thinking Breakdown}
+
+\subsubsection{Problem statement}
+As part of its recruitment process, Club G conducts a teamwork assessment to evaluate applicants' ability to collaborate and develop ideas collectively. Since some applicants are unable to attend in person, they participate remotely. However, following the session, several applicants reported difficulties keeping up with discussions and accessing information presented on the whiteboard. 
+
+A key challenge was that whiteboard content was sometimes erased to make room for new ideas before remote participants could finish reading or taking notes. This was made worse by poor video quality caused by unstable network conditions, perspective distortion, and glare, which made the content harder to read and left participants with less time to capture the information before it was erased. As a result, they struggled to review previous ideas and follow the discussion. 
+
+To improve the experience, some applicants using electronic devices suggested digitizing whiteboard content to make discussions easier to follow, simplify note-taking, and allow more time for discussion. In response to these feedbacks, you, as member of Club G, have been tasked with developing a tool using the club's available computing resources to improve access to whiteboard content and preserve it as discussions progress, so that future applicants can have a better teamwork assessment experience whether they participate in person or remotely.
+
+\subsubsection{Abstraction}
+Represent the whiteboard as a visual information source. Focus on three essential requirements:
+\begin{itemize}
+    \item \textbf{Readability:} Whiteboard content should be clear enough to read.
+    \item \textbf{Persistence:} Previously presented content should remain accessible after the physical board is erased.
+    \item \textbf{Real-time responsiveness:} Digital content should be updated with minimal delay as the discussion progresses.
+\end{itemize}
+Treat low video quality, perspective distortion, and glare as factors affecting readability. Exclude unrelated meeting information, such as speaker identities and verbal discussions, unless needed for future extensions.
+
+\subsubsection{Decomposition}
+\begin{itemize}
+    \item Capture video frames containing the whiteboard.
+    \item Detect the whiteboard and correct perspective distortion.
+    \item Improve image readability under challenging conditions.
+    \item Detect changes when content is added, modified, or erased.
+    \item Preserve previous whiteboard states.
+    \item Provide an interface for users to view, zoom in on, navigate, and interact with digital content.
+\end{itemize}
+
+\subsubsection{Pattern Recognition}
+\begin{itemize}
+    \item Low resolution, blur, perspective distortion, and glare repeatedly affect the visibility of handwritten content.
+    \item Consecutive video frames often contain the same whiteboard content, with changes occurring as new information is written or existing content is erased.
+    \item Digitized whiteboard content can support interactions such as zooming, panning, annotating, and navigating between previous and current content.
+\end{itemize}
+
+\subsubsection{Algorithm Design}
+
+
+\begin{figure}[htbp]
+    \centering
+    \resizebox{0.86\textwidth}{!}{
+    \begin{tikzpicture}[
+        font=\small,
+        arrow/.style={
+            -{Stealth[length=2mm,width=1.5mm]},
+            draw=edgecolor,
+            line width=0.8pt
+        },
+        process/.style={
+            rectangle,
+            rounded corners=3pt,
+            draw=processline,
+            fill=processfill,
+            text=processtext,
+            line width=0.8pt,
+            minimum width=5.6cm,
+            text width=5.1cm,
+            minimum height=8mm,
+            align=center,
+            inner sep=4pt
+        },
+        branch/.style={
+            process,
+            minimum width=4.4cm,
+            text width=4.0cm
+        },
+        decision/.style={
+            diamond,
+            aspect=2.0,
+            draw=decisionline,
+            fill=decisionfill,
+            text=decisiontext,
+            line width=0.8pt,
+            minimum width=3.6cm,
+            minimum height=12mm,
+            text width=2.2cm,
+            align=center,
+            inner sep=1pt
+        },
+        output/.style={
+            process,
+            draw=outputline,
+            fill=outputfill,
+            text=outputtext
+        },
+        branchlabel/.style={
+            font=\sffamily\bfseries\footnotesize,
+            text=processtext,
+            fill=white,
+            inner sep=2pt
+        },
+        decisionlabel/.style={
+            branchlabel,
+            text=decisiontext
+        }
+    ]
+
+   \node[process] (A) at (0,0)
+    {Whiteboard Detection};
+
+\node[process] (B) at (0,-1.45)
+    {Perspective Correction};
+
+\node[process] (C) at (0,-2.9)
+    {Content Region Detection};
+
+\node[process] (D) at (0,-4.35)
+    {Content Region Classification};
+
+\node[decision] (E) at (0,-6.15)
+    {Content Type};
+
+\node[branch] (F) at (-4.6,-7.75)
+    {Sketch-to-SVG};
+
+\node[branch] (G) at (4.6,-7.75)
+    {Handwriting-to-SVG};
+
+\node[process] (H) at (0,-9.65)
+    {SVG Composition};
+
+\node[output] (N) at (0,-11.1)
+    {Render SVG on Interactive Canvas};
+
+\node[process] (I) at (0,-12.55)
+    {Change Detection};
+
+\node[decision] (J) at (0,-14.15)
+    {Changes Detected?};
+
+\draw[arrow] (A.south) -- (B.north);
+\draw[arrow] (B.south) -- (C.north);
+\draw[arrow] (C.south) -- (D.north);
+\draw[arrow] (D.south) -- (E.north);
+
+\draw[arrow]
+    (E.south west) -|
+    node[pos=0.5, above left, branchlabel]
+        {Sketch}
+    (F.north);
+
+\draw[arrow]
+    (E.south east) -|
+    node[pos=0.5, above right, branchlabel]
+        {Handwriting}
+    (G.north);
+
+\coordinate (mergeL) at (-4.6,-8.7);
+\coordinate (mergeR) at (4.6,-8.7);
+\coordinate (mergeC) at (0,-8.7);
+
+\draw[arrow] (F.south) -- (mergeL);
+\draw[arrow] (G.south) -- (mergeR);
+\draw[draw=edgecolor] (mergeL) -- (mergeR);
+\draw[arrow] (mergeC) -- (H.north);
+
+\draw[arrow] (H.south) -- (N.north);
+\draw[arrow] (N.south) -- (I.north);
+\draw[arrow] (I.south) -- (J.north);
+
+
+\node[decisionlabel, anchor=east]
+    at ([xshift=-5mm]J.west) {Yes};
+
+\coordinate (yesFork) at (-4.6,-14.55);
+
+\draw[arrow]
+    (J.south west) -- (yesFork)
+    (yesFork) -- (-7.4,-14.55)
+             |- (C.west);
+
+\node[decisionlabel, anchor=west]
+    at ([xshift=5mm]J.east) {No};
+
+\coordinate (noFork) at (4.6,-14.15);
+
+\draw[arrow]
+    (J.south east) -| (noFork)
+    (noFork) |- (I.east);
+        \end{tikzpicture}
+    }
+\end{figure}
+
+\begin{itemize}
+    \item \textbf{Whiteboard Detection and Perspective Transformation:} Our AI models are optimized for specific tasks and can struggle if fed large, cluttered images containing the surrounding room. To solve this, we use OpenCV to detect the whiteboard's boundaries and isolate it from the background. We then apply a perspective transformation to "flatten" the image, correcting any skew from the camera angle so it appears as a perfectly straight-on, 2D rectangle. 
+
+
+    \item \textbf{Content Region Detection and Classification:} Even after isolating the whiteboard, processing the entire board at once is too complex for our vectorization models. To break the problem down into manageable pieces, we use OCR (Optical Character Recognition) techniques to locate the specific regions that actually contain information. We then classify each region as either handwriting or a sketch. This is a crucial step because text and drawings have different structural properties and require different specialized models to process them accurately.
+
+    \item \textbf{Semantic Vectorization:} Once the content is separated into small, classified regions, we pass each piece to its corresponding model. Instead of just reading the pixels, the goal here is to understand the structure of the ink. The model traces the shapes and outputs the exact mathematical coordinates of each stroke, turning a static image into editable vector data.
+
+    \item \textbf{Global SVG Composition:} Because we processed the whiteboard in small, separate chunks, we now need to merge the pieces back together. We take the vectorized strokes from each region and map their coordinates back to their correct original positions on the full whiteboard canvas. All of these elements are then combined into a single, unified SVG document.
+
+    \item \textbf{Render Digital Whiteboard:} Finally, this unified SVG is rendered digitally for the user to view or interact with. The system actively monitors the live camera feed, and if it detects new drawings or changes on the physical whiteboard, it triggers the pipeline to run again, keeping the digital version synchronized with the real world.
+\end{itemize}
+
+\subsection{Project Proposal}
+
+\subsubsection{Summary}
+Our plan is to create a low-cost tool to vectorize physical whiteboards into SVG for hybrid meetings. By doing so, we can meet our goal of eliminating information asymmetry, reducing presence disparity between online attendees and offline attendees.
+
+\subsubsection{Goals}
+Develop a real-time vectorized whiteboard system that enables remote participants to clearly view physical whiteboard content during hybrid meetings, successfully detecting and improving whiteboard images in at least 80\% of test cases, within 8 weeks.
+
+\subsubsection{Deliverables}
+\begin{itemize}
+    \item Develop a desktop app to display and vectorize whiteboard content in real time with whiteboard detection and SVG export.
+    \item Submit an engineering report, source code, and system design documents.
+    \item Provide testing results, risk analysis, and performance evaluation.
+    \item Prepare a final presentation, working demo, and team contribution log.
+\end{itemize}
+
+\subsubsection{Background}
+After COVID-19, hybrid meetings have become a new standard. However, this model introduces presence disparity. Specifically, a whiteboard is an important tool in meetings. But for the online attendees, observing that whiteboard through a physical camera is challenging. Perspective usually is distorted, glare, or noisy, thus creating information asymmetry, making the online attendees feel isolated and reducing their efficiency.
+
+This project is developed to solve the problem by providing a low-cost tool to vectorize whiteboards into svg.
+
+\subsubsection{Benefits and costs}
+\textbf{Benefits:}
+\begin{itemize}
+    \item Real case study for cv.
+    \item Practice collaborative problem solving.
+    \item Familiarity with rigorous software engineering frameworks.
+\end{itemize}
+\textbf{Costs:}
+\begin{itemize}
+    \item Time: $\sim$200 accumulated hours of each team member.
+    \item Financial cost: 240.000vnd/week for workplace/meeting venue.
+\end{itemize}
+
+\subsubsection{Scope}
+\textbf{In scope:}
+\begin{itemize}
+    \item Detect and crop the whiteboard area automatically.
+    \item Convert whiteboard handwriting and drawings into SVG format.
+    \item Allow users to save and export whiteboard content as SVG files.
+    \item The benchmark dataset is in English.
+\end{itemize}
+\textbf{Out of scope:}
+\begin{itemize}
+    \item Integrate into Google Meets, Teams, or any other online meeting platform.
+    \item Develop friendly UI/UX.
+    \item Develop an industrial-standard commercializable full-stack desktop application and a powerful backend that can handle multiple users.
+    \item Create scientific breakthrough.
+\end{itemize}
+
+\subsubsection{Roles and Responsibilities}
+\begin{itemize}
+
+    \item{Project Sponsor:} PhD. Bùi Văn Thạch
+    \item{Project Lead:} Đặng Nguyễn Yến Phương (Project Manager)
+    \item{Project Team:}
+\begin{table}[htbp]
+\centering
+\begin{tabularx}{\textwidth}{lXXX}
+\toprule
+\textbf{Role} & \textbf{Main} & \textbf{Sub1} & \textbf{Sub2} \\
+\midrule
+Project Manager & Yến Phương & & \\
+Lead Developer  & Quốc Bảo & Yến Phương & \\
+Full-stack Developer & Anh Kiệt & Hải Vân & Thảo Ly \\
+Business Analyst & Thảo Ly & Hoàng Ngân & \\
+Technical Writer & Hoàng Ngân & Quốc Bảo & \\
+Tester & Hải Vân & Anh Kiệt & \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\textbf{Additional Stakeholders:} MSc. Lê Đức Khoan (Technical Advisor), MSc. Nguyễn Ngọc Minh Châu (Technical Advisor)
+
+\begin{table}[H]
+\centering
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Task} & \textbf{Driver} & \textbf{Approver} & \textbf{Contributors} & \textbf{Informed} \\
+\midrule
+System architecture \& design & Quốc Bảo, Yến Phương & Yến Phương & Anh Kiệt, Hải Vân, Thảo Ly, Quốc Bảo, Yến Phương & PhD. Bùi Văn Thạch \\
+\addlinespace
+Core Machine Learning pipeline & Quốc Bảo, Yến Phương & Yến Phương & Anh Kiệt, Hải Vân, Thảo Ly, Quốc Bảo, Yến Phương & PhD. Bùi Văn Thạch \\
+\addlinespace
+Desktop application integration & Anh Kiệt, Hải Vân, Thảo Ly & Quốc Bảo, Yến Phương & Anh Kiệt, Hải Vân, Thảo Ly & Yến Phương \\
+\addlinespace
+System evaluation \& benchmark & Hải Vân, Anh Kiệt & Yến Phương & Hải Vân, Anh Kiệt, Thảo Ly, Hoàng Ngân & PhD. Bùi Văn Thạch, MSc. Lê Đức Khoan, MSc. Nguyễn Ngọc Minh Châu \\
+\addlinespace
+Engineering documents & Hoàng Ngân, Quốc Bảo & Yến Phương & Yến Phương, Hải Vân, Thảo Ly, Hoàng Ngân, Quốc Bảo, Anh Kiệt & PhD. Bùi Văn Thạch, MSc. Lê Đức Khoan, MSc. Nguyễn Ngọc Minh Châu \\
+\bottomrule
+\end{tabularx}
+\end{table}
+\end{itemize}
+
+\subsubsection{Measuring Success}
+\begin{itemize}
+    \item Achieve minimum 9/10 of project evaluation.
+    \item Reach at least 80\% model accuracy in benchmark dataset.
+    \item Processing time within 30 seconds.
+\end{itemize}
+\pagebreak
+
+
+% PART 2: PHASE 1 PRESENTATION SLIDES AND PROGRESS TRACKING
+% =================================================================
+
+\section{Phase 1 Presentation Slides and Progress Tracking}
+
+\subsection{Slide Structure and Presentation Content Summary}
+\begin{itemize}
+  \item \textbf{Slide 1 (Title):} Introduces the project "BOARD2VEC" for converting physical whiteboards to digital vector graphics, along with team members and instructor details.
+  \item \textbf{Slide 2 (Table of Contents):} Outlines the six core sections of the presentation deck.
+  \item \textbf{Slide 3 (Problem Statement):} Highlights key physical whiteboard challenges in hybrid meetings, such as blur, glare, obstruction, and distortion.
+  \item \textbf{Slide 4 (Abstraction - Comparison):} Compares physical whiteboard limitations against the benefits of a digital board representation.
+  \item \textbf{Slide 5 (Abstraction - Requirements):} Defines the three essential requirements: Readability, Persistence, and Real-time responsiveness.
+  \item \textbf{Slide 6 (Decomposition):} Breaks down the system pipeline into six sequential steps from frame capture to user interaction.
+  \item \textbf{Slide 7 (Pattern Recognition - Visibility \& Temporal):} Identifies recurring visual noise patterns and frame-to-frame temporal changes.
+  \item \textbf{Slide 8 (Pattern Recognition - Interaction):} Details user interaction behaviors including zooming, panning, annotating, and state navigation.
+  \item \textbf{Slide 9 (Algorithm Design):} Illustrates the end-to-end processing pipeline via a detailed execution flowchart.
+  \item \textbf{Slide 10 (Timeline \& Milestones):} Outlines the project schedule across seven core milestone phases.
+  \item \textbf{Slide 11 (Roles \& Responsibilities):} Maps out team member roles and responsibility assignments for project management.
+  \item \textbf{Slide 12 (Task Management):} Demonstrates task tracking and workflow organization using GitHub Projects.
+  \item \textbf{Slide 13 (Thank You):} Concludes the presentation with a thank-you slide.
+  \item \textbf{Slide 14 (Q\&A):} Opens the session for questions and discussion.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\textwidth,height=0.44\textheight,keepaspectratio]{\detokenize{Canva/Introduction & Greeting.png}}
+\caption*{Slide 1: Introduction and greeting}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\textwidth,height=0.44\textheight,keepaspectratio]{\detokenize{Canva/Table of contents.png}}
+\caption*{Slide 2: Table of contents}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\textwidth,height=0.44\textheight,keepaspectratio]{\detokenize{Canva/Problem Statement.png}}
+\caption*{Slide 3: Problem statement}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\textwidth,height=0.44\textheight,keepaspectratio]{\detokenize{Canva/Abstraction.png}}
+\caption*{Slide 4: Abstraction - Physical and Digital whiteboard}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\textwidth,height=0.44\textheight,keepaspectratio]{\detokenize{Canva/Abstraction (2).png}}
+\caption*{Slide 5: Abstraction - Core requirements}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\textwidth,height=0.44\textheight,keepaspectratio]{\detokenize{Canva/Decomposition.png}}
+\caption*{Slide 6: Decomposition}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\textwidth,height=0.44\textheight,keepaspectratio]{\detokenize{Canva/Pattern Recognition.png}}
+\caption*{Slide 7: Pattern recognition - Visibility and Temporal patterns}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\textwidth,height=0.44\textheight,keepaspectratio]{\detokenize{Canva/Pattern Recognition (2).png}}
+\caption*{Slide 8: Pattern recognition - Interaction pattern}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\textwidth,height=0.44\textheight,keepaspectratio]{\detokenize{Canva/Algorithm design.png}}
+\caption*{Slide 9: Algorithm design}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\textwidth,height=0.44\textheight,keepaspectratio]{\detokenize{Canva/Timeline.png}}
+\caption*{Slide 10: Timeline and milestones}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\textwidth,height=0.44\textheight,keepaspectratio]{\detokenize{Canva/Roles & Responsibilities.png}}
+\caption*{Slide 11: Roles and responsibilities}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\textwidth,height=0.44\textheight,keepaspectratio]{\detokenize{Canva/Github Project Management.png}}
+\caption*{Slide 12: Task management with GitHub}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\textwidth,height=0.44\textheight,keepaspectratio]{\detokenize{Canva/End Slide.png}}
+\caption*{Slide 13: Thank you}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\textwidth,height=0.44\textheight,keepaspectratio]{\detokenize{Canva/QnA.png}}
+\caption*{Slide 14: Q\&A}
+\end{figure}
+
+\pagebreak
+
+\subsection{Phase 1 Milestone Status and Task Completion}
+\begin{itemize}
+  \item \textbf{Milestone:} Phase 1 -- Finalize Project Scope and Proposal (target date: 18 October 2026).
+  \item \textbf{Scope:} Finalize and align the Project Proposal, Project Charter, and presentation slides; prepare the proposal presentation for 19 October 2026.
+  \item \textbf{Status:} The Phase 1 milestone is shown as 100\% complete. GitHub records the Project Proposal and PoC Report issue and the Phase 1 Presentation Slides issue as closed.
+\end{itemize}
+
+\begin{table}[H]
+\centering
+\begin{tabularx}{\textwidth}{
+    >{\raggedright\arraybackslash}p{0.18\textwidth}
+    >{\raggedright\arraybackslash}X
+    >{\centering\arraybackslash}p{0.20\textwidth}
+}
+\toprule
+\textbf{Member} & \textbf{Task Assigment} & \textbf{Completion rate} \\
+\midrule
+Đặng Nguyễn \newline Yến Phương & - Coordinate project progress and assign tasks. \newline - Define project goals and scope. \newline - Prepare presentation slide. \newline
+- Finalize Project Charter, Team Charter.\newline & 100\%\\ 
+\addlinespace
+Trần Thị \newline Hải Vân & - Brainstorm and discuss project. \newline
+- Write and review Team Charter \newline 
+- Prepare presentation slide. \newline 
+- Check the report, slides, and filenames against submission requirements.\newline & 100\% \\ 
+\addlinespace
+Trương Thị \newline Thảo Ly & - Brainstorm and discuss project ideas. \newline
+- Write and review Team Charter. \newline 
+- Read and research about Business Analyst responsibility. \newline
+ & 100\% \\ 
+\addlinespace
+Nguyễn Đăng \newline Hoàng Ngân & - Write the Resources section in the Project Charter. \newline
+- Prepare presentation slide.\newline
+- Review and format the presentation slides.\newline
+- Review consistency between the report and slides. \newline
+ & 100\% \\ 
+\addlinespace
+Phan Quốc Bảo & 
+- Write the Project Proposal report \newline
+           - Assess the proposed technical approach and feasibility. \newline
+           - Describe the whiteboard processing pipeline. \newline
+           - Review technical accuracy and consistency.\newline
+           & 100\% \\ 
+\addlinespace
+Phan Anh Kiệt & - Write Project Proposal report. \newline
+- Describe the proposed solution and system components. \newline
+- Assess the proposed technical approach and feasibility.\newline
+& 100\% \\ 
+\bottomrule
+\end{tabularx}
+\caption*{Individual Progress for Phase 1 Completion: 8/10/2026 - 11/10/2026}
+\end{table}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{>{\bfseries\raggedright\arraybackslash}p{.22\textwidth} >{\raggedright\arraybackslash}p{.18\textwidth} >{\raggedright\arraybackslash}X}
+\toprule
+\multicolumn{1}{c}{\textbf{File Name}} & \multicolumn{1}{c}{\textbf{Format}} & \multicolumn{1}{c}{\textbf{Description}} \\
+\midrule
+7.zip & Compressed File (.zip) & Consolidated submission package on the fit@hcmus system following the \texttt{<GroupNumber>.zip} convention. Contains the report PDF and presentation slides. \\
+\addlinespace
+7.pdf (Report) & PDF Document & Final Phase 1 report (\texttt{<GroupNumber>.pdf}). Includes team member list, task assignments, individual completion reports, and the 5 Computational Thinking (CT Breakdown) steps. \\
+\addlinespace
+7.pdf (Slides) & PDF Document & Canva presentation slides (\texttt{<GroupNumber>.pdf}) prepared for the Proposal \& PoC presentation on Oct 19, 2026. \\
+\addlinespace
+Content & Google Docs & Official presentation script document compiling detailed content and speaking assignments for each team member. \\
+\bottomrule
+\end{tabularx}
+\caption*{Phase 1 Documents and Deliverables (Group 7)}
+\end{table}
+
+\end{document}
+
+
+
+
+
+
+
+
+
+
+
+
