@@ -1,7 +1,7 @@
 # 004. Choose Evaluation Metrics for Pipeline Components
 
 **Date:** 23/10/2026  
-**Status:** Drafted/**Under review**/Accepted
+**Status:** Drafted/Under review/**Accepted**
 
 ## Context
 
