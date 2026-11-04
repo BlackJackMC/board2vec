@@ -1,7 +1,7 @@
-# 003. Choose PSENet, CLIP, InkSight, and DeepSketch for pipelines
+# 003. Choose CRAFT, CLIP, InkSight, and DeepSketch for pipelines
 
 **Date**: 22/10/2026
-**Status**: Drafted/**Under review**/Accepted
+**Status**: Drafted/Under review/**Accepted**
 
 ## Context
 There are 4 tasks we need to complete:
@@ -12,7 +12,7 @@ There are 4 tasks we need to complete:
 
 ## Decision
 Here are the chosen model for each task. Explanation will follow:
-- Identify all region with either sketch or handwriting: Fine-tuned PSENet
+- Identify all region with either sketch or handwriting: CRAFT
 - Classify all identified region: CLIP
 - Convert handwriting region to svg: InkSight
 - Convert sketch region to svg: DeepSketch
