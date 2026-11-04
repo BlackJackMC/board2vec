@@ -1,168 +1,203 @@
-# BOARD2VEC — MVP User Stories
+# BOARD2VEC — User Stories
 
-**Date:** 02/11/2026  
-**Status:** Drafted / Pending Review
+**Date:**  04/11/2026  
+**Status:** Draft / Pending Review
 
 ## 1. Overview
 
-The BOARD2VEC MVP demonstrates an end-to-end backend pipeline that converts whiteboard content from a manually selected video frame into a vector-based SVG document.
+BOARD2VEC aims to make whiteboard content easier to read, preserve important information, and support timely updates during meetings.
 
-The MVP follows the workflow defined in ADR-009:
+This document defines the project's user stories, priorities, and acceptance criteria. The current MVP focuses on converting content from a selected video frame into a readable, reusable SVG document.
 
-**Upload video through the API → Submit a timestamp → Extract the selected frame → Convert whiteboard content to SVG → Retrieve the SVG result.**
-
-The prototype focuses on validating the selected processing models and their integration through a Python/FastAPI backend. Frontend development and frontend/backend integration are outside the current MVP scope.
-
-This document defines the MVP user stories, priorities, and testable acceptance criteria.
+The scope of the current MVP is defined separately from the overall project requirements.
 
 ## 2. User Stories
 
-### US-01 — Upload a Video Through the API
+### US-01 — Provide Whiteboard Content
 
 **Priority:** Must-have
 
 **User Story**
 
-As an API user, I want to upload a supported video through the backend API, so that the system can use it as the input for whiteboard content conversion.
+As a user, I want to provide whiteboard content for processing, so that I can obtain a reusable digital version of the information I need.
 
 **Acceptance Criteria**
 
-- Given a supported video file, when a valid upload request is submitted, the backend accepts the video and makes it available for subsequent frame extraction.
-- Unsupported formats, invalid files, or videos exceeding documented limits are rejected with appropriate error responses.
-- The backend manages temporary uploaded files according to its documented processing workflow.
+- The system accepts supported input through a documented method and makes it available for processing.
+- Invalid or unsupported input produces a clear error response.
+- Supported input types and limitations are documented.
 
-### US-02 — Select and Extract a Video Frame by Timestamp
+### US-02 — Select Whiteboard Content
 
 **Priority:** Must-have
 
 **User Story**
 
-As an API user, I want to specify a timestamp in an uploaded video, so that the system processes the frame corresponding to my selection.
+As a user, I want to select a specific frame from a video, so that I can convert the whiteboard content I need.
 
 **Acceptance Criteria**
 
-- The API accepts a timestamp associated with an uploaded video.
-- Given a valid timestamp, the backend extracts the corresponding frame for whiteboard processing.
-- Invalid timestamps, including timestamps outside the video duration, produce documented error responses.
-- The system processes the requested frame independently rather than automatically selecting another frame.
-- The extracted frame can be passed to the whiteboard conversion pipeline.
+- The workflow provides a documented way to identify or supply a selected video frame.
+- The frame used for conversion corresponds to the user's selection.
+- Invalid or unavailable frame selections produce a clear error response.
+- The system does not silently substitute a different frame.
 
-### US-03 — Detect and Rectify the Whiteboard
+### US-03 — Obtain Readable Whiteboard Content
 
 **Priority:** Must-have
 
 **User Story**
 
-As an API user, I want the system to locate and straighten the whiteboard in the selected frame, so that its content can be processed in a consistent coordinate space.
+As a remote meeting participant, I want whiteboard content to be easier to read, so that I can understand the information shared during the meeting.
 
 **Acceptance Criteria**
 
-- The backend applies the OpenCV-based whiteboard detection and perspective correction stage defined in ADR-009.
-- When a whiteboard is detected successfully, the pipeline produces a rectified whiteboard image for subsequent processing.
-- The transformation preserves the spatial relationships needed to position converted content correctly.
-- If the whiteboard cannot be detected or rectified reliably, the system returns an appropriate processing outcome rather than reporting a successful conversion.
+- The system identifies and processes the whiteboard content in the selected frame.
+- Perspective distortion is corrected when necessary.
+- Supported handwriting and sketches remain recognizable in the processed result.
+- Readability and content completeness are evaluated using agreed reference samples and criteria.
+- If the system detects that content cannot be processed reliably, it reports the limitation.
 
-### US-04 — Detect and Process Whiteboard Content Regions
+### US-04 — Convert Whiteboard Content into SVG
 
 **Priority:** Must-have
 
 **User Story**
 
-As an API user, I want the system to identify and process handwriting and sketch regions on the whiteboard, so that the supported content can be converted into vector representations.
+As a user, I want to convert whiteboard content into SVG, so that I can reuse it without relying on the original image.
 
 **Acceptance Criteria**
 
-- The content detection stage uses the fine-tuned PSENet model specified in ADR-009.
-- Detected content regions are classified as handwriting or sketches using zero-shot CLIP.
-- Supported handwriting and sketch regions are routed to InkSight and DeepSketch, respectively, according to the defined processing pipeline.
-- The pipeline preserves the information necessary to position the converted regions in the final whiteboard SVG.
-- Empty, uncertain, or unsupported regions are handled according to documented processing rules.
-- The integrated pipeline is tested using agreed reference samples and documented model checkpoints.
+- Successful conversion produces a valid SVG document.
+- The SVG contains vector representations of supported content rather than only an embedded raster image.
+- The converted content preserves its recognizable structure and relative layout.
+- The resulting SVG is evaluated against agreed reference samples and criteria.
 
-### US-05 — Generate a Vector-Based SVG
+### US-05 — Save and Review the Result
 
 **Priority:** Must-have
 
 **User Story**
 
-As an API user, I want the processed whiteboard content to be combined into an SVG document, so that I can obtain a reusable vector representation of the selected frame.
+As a user, I want to save and inspect converted whiteboard content, so that I can review and reuse the information later.
 
 **Acceptance Criteria**
 
-- Given successfully processed content regions, the backend generates a syntactically valid SVG document.
-- The resulting SVG contains vector paths representing the supported whiteboard content, rather than merely embedding the original raster image.
-- Converted regions are combined into a single SVG.
-- The SVG preserves the intended relative positions and sizes of supported content regions.
-- Spatial accuracy and SVG validity are evaluated against the team's agreed reference samples and acceptance criteria.
-- A failed conversion is not reported as a successful SVG result.
+- After successful conversion, the user can retrieve the SVG through a documented method.
+- The retrieved SVG corresponds to the selected content.
+- The SVG can be saved and opened in a compatible external viewer.
+- The saved SVG remains usable independently of the original image.
 
-### US-06 — Retrieve the SVG Result Through the API
+### US-06 — Understand Processing Outcomes
 
 **Priority:** Must-have
 
 **User Story**
 
-As an API user, I want to retrieve the generated SVG through the backend API, so that I can save it and inspect it using an external SVG viewer.
+As a user, I want to know whether my whiteboard conversion was successful, so that I can understand the result and decide what to do next.
 
 **Acceptance Criteria**
 
-- After successful conversion, the backend provides a documented method for retrieving the generated SVG.
-- The retrieved result is a valid SVG document corresponding to the requested video frame.
-- The SVG can be opened in a compatible external viewer for verification.
-- If the result is unavailable or conversion has failed, the API returns an appropriate response rather than an invalid or misleading SVG.
-- SVG retrieval does not require a frontend interface.
+- The system clearly reports successful and unsuccessful processing outcomes.
+- Invalid input, missing whiteboards, unsupported content, and processing failures produce understandable responses.
+- When the system detects incomplete conversion, it does not present the result as fully successful.
+- Processing status is provided when applicable.
+- Successful and unsuccessful scenarios can be verified through tests.
 
-### US-07 — Monitor Processing Status and Handle Errors
+### US-07 — View Whiteboard Updates
 
 **Priority:** Must-have
 
 **User Story**
 
-As an API user, I want to receive clear conversion outcomes and error information, so that I can determine whether my request succeeded, failed, or could not be completed as expected.
+As a remote meeting participant, I want to see whiteboard content updated as the meeting progresses, so that I can follow the discussion without missing new information.
 
 **Acceptance Criteria**
 
-- The API provides documented processing outcomes and, where applicable, intermediate processing status.
-- The API clearly distinguishes successful conversions from failed or incomplete processing requests.
-- Invalid video inputs, invalid timestamps, missing or empty whiteboards, and pipeline failures produce documented outcomes.
-- Expected content-related outcomes are distinguished from unexpected technical failures when sufficient information is available.
-- Processing errors do not cause the system to report unsuccessful conversions as completed results.
-- The documented API workflow includes tests for successful processing and representative failure cases.
+- The system detects supported changes to whiteboard content.
+- The displayed digital whiteboard updates when changes are detected.
+- Unchanged content remains consistent between updates.
+- Update delays are evaluated against agreed performance criteria.
 
-## 3. MVP Scope Boundaries
+### US-08 — Access Previous Whiteboard Content
 
-The MVP processes each manually selected video frame independently, without tracking changes across frames.
+**Priority:** Must-have
 
-The prototype validates the backend processing pipeline through API requests rather than a graphical user interface.
+**User Story**
 
-### In Scope
+As a remote meeting participant, I want to access whiteboard content that has been erased, so that I can review information I missed during the meeting.
 
-- Uploading a supported short video through the API.
-- Manually specifying a timestamp and extracting the corresponding frame.
-- Detecting and rectifying the whiteboard using OpenCV.
-- Detecting content regions using fine-tuned PSENet.
-- Classifying handwriting and sketches using zero-shot CLIP.
-- Processing handwriting and sketches using InkSight and DeepSketch.
-- Combining supported vectorized regions into a single SVG while preserving their spatial arrangement.
-- Returning processing status, documented errors, and SVG results through the Python/FastAPI backend.
-- Providing reproducible API examples, test results, processing-time measurements, and known limitations.
+**Acceptance Criteria**
 
-### Out of Scope
+- Previously captured whiteboard content is preserved when it is later erased from the physical board.
+- Users can access preserved content after it disappears from the physical board.
+- Preserved content remains readable and corresponds to its captured state.
+- The system does not claim to recover content that was never captured.
 
-The following capabilities are not included in the current MVP:
+### US-09 — Navigate Whiteboard History
 
-- Frontend/UI development and frontend/backend integration.
-- Video playback controls and interactive frame selection interfaces.
-- Interactive SVG previews, zoom/pan controls, and side-by-side comparison interfaces.
-- Automatic keyframe selection.
-- Live camera input and real-time streaming.
-- Continuous whiteboard updates and tracking of added or erased content.
-- SVG editing.
-- Reconstruction of whiteboard content occluded by the lecturer.
+**Priority:** Should-have
+
+**User Story**
+
+As a user, I want to navigate through previous whiteboard states, so that I can review how the information changed during the meeting.
+
+**Acceptance Criteria**
+
+- Users can access available saved whiteboard states.
+- Saved states are presented in a clear order.
+- Users can select a previous state and view its content.
+- The displayed content corresponds to the selected state.
+
+### US-10 — Inspect Digital Whiteboard
+
+**Priority:** Should-have
+
+**User Story**
+
+As a remote meeting participant, I want to zoom in and move around the digital whiteboard, so that I can read small details more easily.
+
+**Acceptance Criteria**
+
+- Users can zoom in and out of the displayed whiteboard.
+- Users can pan across the whiteboard to inspect different areas.
+- Content remains clear when zoomed in within the supported viewing range.
+- Zooming and panning do not modify the saved whiteboard content.
+
+## 3. MVP Scope
+
+The current MVP focuses on processing whiteboard content from one manually selected video frame at a time and producing a reusable SVG result.
+
+The supported input method and responsibility for frame extraction must be agreed upon before implementation and acceptance testing.
+
+The priorities above describe the proposed importance of user needs to the overall project. They do not determine which stories must be delivered in the current MVP.
+
+### Included in the Current MVP
+
+- US-01 — Provide Whiteboard Content
+- US-02 — Select Whiteboard Content
+- US-03 — Obtain Readable Whiteboard Content
+- US-04 — Convert Whiteboard Content into SVG
+- US-05 — Save and Review the Result
+- US-06 — Understand Processing Outcomes
+
+The current MVP processes selected frames independently. It does not require continuous tracking of whiteboard changes.
+
+### Not Included in the Current MVP
+
+- US-07 — View Whiteboard Updates
+- US-08 — Access Previous Whiteboard Content
+- US-09 — Navigate Whiteboard History
+- US-10 — Inspect Digital Whiteboard
+
+These stories remain part of the overall project requirements but are not required for the current MVP.
+
+Interactive video playback, automatic frame selection, live camera processing, SVG editing, and reconstruction of content hidden by obstructions are also outside the current MVP scope.
+
+The scope may be revised as the project progresses.
 
 ## 4. References
 
-- ADR-009 — Define the MVP Scope for Prototype Demo.
 - [Atlassian — User Stories](https://www.atlassian.com/agile/project-management/user-stories)
 - [Agile Alliance — INVEST](https://agilealliance.org/glossary/invest/)
 - [Atlassian — Definition of Done](https://www.atlassian.com/agile/project-management/definition-of-done)
