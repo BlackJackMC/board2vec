@@ -1,0 +1,117 @@
+openapi: "3.0.3"
+info:
+  title: Board2Vec API
+  version: "1.0.0-alpha"
+servers:
+  - url: https://<host>/api/v1
+paths:
+  /:
+    get:
+      summary: Default endpoint
+      responses:
+        "200":
+          description: Sucessful response
+          content:
+            application/json:
+              schema:
+                type: "object"
+                properties:
+                  message:
+                    type: "string"
+                    example: Welcome to Board2Vec!
+
+  /boards:
+    post:
+      summary: Request a presign url to upload a board
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: "object"
+              required:
+                - filename
+                - content_type
+                - size_bytes
+              properties:
+                filename:
+                  type: string
+                  example: image.jpg
+                content_type:
+                  type: string
+                  example: image/jpeg
+                size_bytes:
+                  type: integer
+                  example: 20000
+      responses:
+        "201":
+          description: Presign URL created
+          content:
+            application/json:
+              schema:
+                type: "object"
+                required:
+                  - image_id
+                  - upload_url
+                  - expires_in
+                properties:
+                  image_id:
+                    type: string
+                    example: uuid-6767-3636
+                  upload_url:
+                    type: string
+                    example: https://cdn.<host>/bucket/uploads/...
+                  expires_in:
+                    type: number
+                    example: 300
+        "400":
+          description: Wrong file format
+          content:
+            application/json:
+              schema:
+                type: "object"
+                required:
+                  - title
+                  - status
+                  - detail
+                properties:
+                  title:
+                    type: string
+                    default: Wrong file format
+                  status:
+                    type: number
+                    example: 400
+                  detail:
+                    type: string
+                    default: Your file format is wrong. The allowed file formats are ...
+        "500":
+          description: Internal Server Error
+
+  /boards/{boardId}:
+    get:
+      summary: Fetch a board
+      parameters:
+        - name: boardId
+          in: path
+          required: true
+          description: Id of the board
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Ok
+          content:
+            application/json:
+              schema:
+                type: "object"
+                required:
+                  - result_url
+                  - status
+                properties:
+                  result_url:
+                    type: string
+                    nullable: true
+                  status:
+                    type: string
+                    enum: [pending, processing, completed]
+                    default: pending
