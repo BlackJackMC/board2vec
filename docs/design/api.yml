@@ -4,21 +4,18 @@ info:
   version: "1.0.0-alpha"
 servers:
   - url: https://<host>/api/v1
+
 paths:
   /:
     get:
       summary: Default endpoint
       responses:
         "200":
-          description: Sucessful response
+          description: Successful response
           content:
             application/json:
               schema:
-                type: "object"
-                properties:
-                  message:
-                    type: "string"
-                    example: Welcome to Board2Vec!
+                $ref: "#/components/schemas/DefaultResponse"
 
   /boards:
     post:
@@ -27,91 +24,186 @@ paths:
         content:
           application/json:
             schema:
-              type: "object"
-              required:
-                - filename
-                - content_type
-                - size_bytes
-              properties:
-                filename:
-                  type: string
-                  example: image.jpg
-                content_type:
-                  type: string
-                  example: image/jpeg
-                size_bytes:
-                  type: integer
-                  example: 20000
+              $ref: "#/components/schemas/PresignRequest"
       responses:
         "201":
           description: Presign URL created
           content:
             application/json:
               schema:
-                type: "object"
-                required:
-                  - image_id
-                  - upload_url
-                  - expires_in
-                properties:
-                  image_id:
-                    type: string
-                    example: uuid-6767-3636
-                  upload_url:
-                    type: string
-                    example: https://cdn.<host>/bucket/uploads/...
-                  expires_in:
-                    type: number
-                    example: 300
+                $ref: "#/components/schemas/PresignResponse"
         "400":
-          description: Wrong file format
-          content:
-            application/json:
-              schema:
-                type: "object"
-                required:
-                  - title
-                  - status
-                  - detail
-                properties:
-                  title:
-                    type: string
-                    default: Wrong file format
-                  status:
-                    type: number
-                    example: 400
-                  detail:
-                    type: string
-                    default: Your file format is wrong. The allowed file formats are ...
+          $ref: "#/components/responses/BadRequest"
         "500":
-          description: Internal Server Error
+          $ref: "#/components/responses/InternalServerError"
 
   /boards/{boardId}:
     get:
       summary: Fetch a board
       parameters:
-        - name: boardId
-          in: path
-          required: true
-          description: Id of the board
-          schema:
-            type: string
-            format: uuid
+        - $ref: "#/components/parameters/BoardId"
       responses:
         "200":
           description: Ok
           content:
             application/json:
               schema:
-                type: "object"
-                required:
-                  - result_url
-                  - status
-                properties:
-                  result_url:
-                    type: string
-                    nullable: true
-                  status:
-                    type: string
-                    enum: [pending, processing, completed]
-                    default: pending
+                $ref: "#/components/schemas/BoardStatusResponse"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+  
+  /boards/{boardId}/download:
+    post:
+      summary: Download a board
+      parameters:
+        - $ref: "#/components/parameters/BoardId"
+      responses:
+        "201":
+          description: Download url created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DownloadResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+components:
+  schemas:
+    DefaultResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          example: Welcome to Board2Vec!
+
+    PresignRequest:
+      type: object
+      required:
+        - filename
+        - content_type
+        - size_bytes
+      properties:
+        filename:
+          type: string
+          example: image.jpg
+        content_type:
+          type: string
+          example: image/jpeg
+        size_bytes:
+          type: integer
+          example: 20000
+
+    PresignResponse:
+      type: object
+      required:
+        - image_id
+        - upload_url
+        - expires_in
+      properties:
+        image_id:
+          type: string
+          example: uuid-6767-3636
+        upload_url:
+          type: string
+          example: https://cdn.<host>/bucket/uploads/...
+        expires_in:
+          type: number
+          example: 300
+
+    BoardStatusResponse:
+      type: object
+      required:
+        - result_url
+        - status
+      properties:
+        result_url:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum: [pending, processing, completed]
+          default: pending
+
+    ProblemDetails:
+      type: object
+      properties:
+        type:
+          type: string
+          format: uri
+          default: "about:blank"
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri
+      additionalProperties: true
+
+    DownloadResponse:
+      type: object
+      required:
+      - download_url
+      - expires_in
+      properties:
+        download_url:
+          type: string
+          example: https://cdn.<host>/bucket/downloads/...
+        expires_in:
+          type: integer
+          example: 300
+
+  parameters:
+    BoardId:
+      name: boardId
+      in: path
+      required: true
+      description: Id of the board
+      schema:
+        type: string
+        format: uuid
+
+  responses:
+    BadRequest:
+      description: Bad Request (e.g., Wrong file format)
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+          example:
+            type: "about:blank"
+            title: "Wrong file format"
+            status: 400
+            detail: "Your file format is wrong. The allowed file formats are ..."
+
+    NotFound:
+      description: The requested resource was not found.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+          example:
+            type: "about:blank"
+            title: "Not Found"
+            status: 404
+            detail: "The specified board ID could not be found."
+
+    InternalServerError:
+      description: Internal Server Error
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+          example:
+            type: "about:blank"
+            title: "Internal Server Error"
+            status: 500
+            detail: "An unexpected error occurred while processing the board."
