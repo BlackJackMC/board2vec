@@ -1,0 +1,883 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage[T5]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[vietnamese,english]{babel}
+\usepackage{booktabs,tabularx,array,longtable,enumitem,hyperref,float,graphicx,xcolor,tikz,listings,caption,indentfirst}
+\usetikzlibrary{arrows.meta,shapes.geometric,positioning}
+\definecolor{processfill}{HTML}{F5F3FF}
+\definecolor{processline}{HTML}{9B8ADE}
+\definecolor{processtext}{HTML}{39315F}
+\definecolor{decisionfill}{HTML}{FFF1F4}
+\definecolor{decisionline}{HTML}{E59AAA}
+\definecolor{decisiontext}{HTML}{793B4B}
+\definecolor{outputfill}{HTML}{E9FAF6}
+\definecolor{outputline}{HTML}{65B8A5}
+\definecolor{outputtext}{HTML}{20594F}
+\definecolor{edgecolor}{HTML}{8491A5}
+\definecolor{codebg}{HTML}{F5F6F8}
+\definecolor{codeframe}{HTML}{D7DCE4}
+\hypersetup{colorlinks=true,linkcolor=blue,urlcolor=blue,citecolor=blue}
+\setcounter{tocdepth}{3}
+\setlist[itemize]{itemsep=2pt,topsep=3pt,leftmargin=*}
+\setlist[enumerate]{itemsep=2pt,topsep=3pt,leftmargin=*}
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.15}
+\emergencystretch=2em
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{B}[1]{>{\bfseries\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\graphicspath{{Figures/}{images/}}
+\lstset{basicstyle=\ttfamily\small,breaklines=true,frame=single,rulecolor=\color{codeframe},backgroundcolor=\color{codebg},showstringspaces=false,columns=fullflexible,keepspaces=true,xleftmargin=3pt,xrightmargin=3pt}
+\newcommand{\draftlabel}{\textcolor{orange!75!black}{\textbf{DRAFT / NOT APPROVED}}}
+\newcommand{\sourcepath}[1]{\texttt{\small #1}}
+\begin{document}
+\input{cover.tex}
+\pagenumbering{roman}
+\tableofcontents
+\clearpage
+\pagenumbering{arabic}
+\section*{Phase 1}
+\addcontentsline{toc}{section}{Phase 1}
+% =================================================================
+% PART 1: PROJECT CHARTER
+% =================================================================
+\section{Project Charter}
+
+\subsection{Computational Thinking Breakdown}
+
+\subsubsection{Problem statement}
+As part of its recruitment process, Club G conducts a teamwork assessment to evaluate applicants' ability to collaborate and develop ideas collectively. Since some applicants are unable to attend in person, they participate remotely. However, following the session, several applicants reported difficulties keeping up with discussions and accessing information presented on the whiteboard. 
+
+A key challenge was that whiteboard content was sometimes erased to make room for new ideas before remote participants could finish reading or taking notes. This was made worse by poor video quality caused by unstable network conditions, perspective distortion, and glare, which made the content harder to read and left participants with less time to capture the information before it was erased. As a result, they struggled to review previous ideas and follow the discussion. 
+
+To improve the experience, some applicants using electronic devices suggested digitizing whiteboard content to make discussions easier to follow, simplify note-taking, and allow more time for discussion. In response to these feedbacks, you, as member of Club G, have been tasked with developing a tool using the club's available computing resources to improve access to whiteboard content and preserve it as discussions progress, so that future applicants can have a better teamwork assessment experience whether they participate in person or remotely.
+
+\subsubsection{Abstraction}
+Represent the whiteboard as a visual information source. Focus on three essential requirements:
+\begin{itemize}
+    \item \textbf{Readability:} Whiteboard content should be clear enough to read.
+    \item \textbf{Persistence:} Previously presented content should remain accessible after the physical board is erased.
+    \item \textbf{Real-time responsiveness:} Digital content should be updated with minimal delay as the discussion progresses.
+\end{itemize}
+Treat low video quality, perspective distortion, and glare as factors affecting readability. Exclude unrelated meeting information, such as speaker identities and verbal discussions, unless needed for future extensions.
+
+\subsubsection{Decomposition}
+\begin{itemize}
+    \item Capture video frames containing the whiteboard.
+    \item Detect the whiteboard and correct perspective distortion.
+    \item Improve image readability under challenging conditions.
+    \item Detect changes when content is added, modified, or erased.
+    \item Preserve previous whiteboard states.
+    \item Provide an interface for users to view, zoom in on, navigate, and interact with digital content.
+\end{itemize}
+
+\subsubsection{Pattern Recognition}
+\begin{itemize}
+    \item Low resolution, blur, perspective distortion, and glare repeatedly affect the visibility of handwritten content.
+    \item Consecutive video frames often contain the same whiteboard content, with changes occurring as new information is written or existing content is erased.
+    \item Digitized whiteboard content can support interactions such as zooming, panning, annotating, and navigating between previous and current content.
+\end{itemize}
+
+\subsubsection{Algorithm Design}
+
+
+\begin{figure}[htbp]
+    \centering
+    \resizebox{0.86\textwidth}{!}{
+    \begin{tikzpicture}[
+        font=\small,
+        arrow/.style={
+            -{Stealth[length=2mm,width=1.5mm]},
+            draw=edgecolor,
+            line width=0.8pt
+        },
+        process/.style={
+            rectangle,
+            rounded corners=3pt,
+            draw=processline,
+            fill=processfill,
+            text=processtext,
+            line width=0.8pt,
+            minimum width=5.6cm,
+            text width=5.1cm,
+            minimum height=8mm,
+            align=center,
+            inner sep=4pt
+        },
+        branch/.style={
+            process,
+            minimum width=4.4cm,
+            text width=4.0cm
+        },
+        decision/.style={
+            diamond,
+            aspect=2.0,
+            draw=decisionline,
+            fill=decisionfill,
+            text=decisiontext,
+            line width=0.8pt,
+            minimum width=3.6cm,
+            minimum height=12mm,
+            text width=2.2cm,
+            align=center,
+            inner sep=1pt
+        },
+        output/.style={
+            process,
+            draw=outputline,
+            fill=outputfill,
+            text=outputtext
+        },
+        branchlabel/.style={
+            font=\sffamily\bfseries\footnotesize,
+            text=processtext,
+            fill=white,
+            inner sep=2pt
+        },
+        decisionlabel/.style={
+            branchlabel,
+            text=decisiontext
+        }
+    ]
+
+   \node[process] (A) at (0,0)
+    {Whiteboard Detection};
+
+\node[process] (B) at (0,-1.45)
+    {Perspective Correction};
+
+\node[process] (C) at (0,-2.9)
+    {Content Region Detection};
+
+\node[process] (D) at (0,-4.35)
+    {Content Region Classification};
+
+\node[decision] (E) at (0,-6.15)
+    {Content Type};
+
+\node[branch] (F) at (-4.6,-7.75)
+    {Sketch-to-SVG};
+
+\node[branch] (G) at (4.6,-7.75)
+    {Handwriting-to-SVG};
+
+\node[process] (H) at (0,-9.65)
+    {SVG Composition};
+
+\node[output] (N) at (0,-11.1)
+    {Render SVG on Interactive Canvas};
+
+\node[process] (I) at (0,-12.55)
+    {Change Detection};
+
+\node[decision] (J) at (0,-14.15)
+    {Changes Detected?};
+
+\draw[arrow] (A.south) -- (B.north);
+\draw[arrow] (B.south) -- (C.north);
+\draw[arrow] (C.south) -- (D.north);
+\draw[arrow] (D.south) -- (E.north);
+
+\draw[arrow]
+    (E.south west) -|
+    node[pos=0.5, above left, branchlabel]
+        {Sketch}
+    (F.north);
+
+\draw[arrow]
+    (E.south east) -|
+    node[pos=0.5, above right, branchlabel]
+        {Handwriting}
+    (G.north);
+
+\coordinate (mergeL) at (-4.6,-8.7);
+\coordinate (mergeR) at (4.6,-8.7);
+\coordinate (mergeC) at (0,-8.7);
+
+\draw[arrow] (F.south) -- (mergeL);
+\draw[arrow] (G.south) -- (mergeR);
+\draw[draw=edgecolor] (mergeL) -- (mergeR);
+\draw[arrow] (mergeC) -- (H.north);
+
+\draw[arrow] (H.south) -- (N.north);
+\draw[arrow] (N.south) -- (I.north);
+\draw[arrow] (I.south) -- (J.north);
+
+
+\node[decisionlabel, anchor=east]
+    at ([xshift=-5mm]J.west) {Yes};
+
+\coordinate (yesFork) at (-4.6,-14.55);
+
+\draw[arrow]
+    (J.south west) -- (yesFork)
+    (yesFork) -- (-7.4,-14.55)
+             |- (C.west);
+
+\node[decisionlabel, anchor=west]
+    at ([xshift=5mm]J.east) {No};
+
+\coordinate (noFork) at (4.6,-14.15);
+
+\draw[arrow]
+    (J.south east) -| (noFork)
+    (noFork) |- (I.east);
+        \end{tikzpicture}
+    }
+\end{figure}
+
+\begin{itemize}
+    \item \textbf{Whiteboard Detection and Perspective Transformation:} Our AI models are optimized for specific tasks and can struggle if fed large, cluttered images containing the surrounding room. To solve this, we use OpenCV to detect the whiteboard's boundaries and isolate it from the background. We then apply a perspective transformation to "flatten" the image, correcting any skew from the camera angle so it appears as a perfectly straight-on, 2D rectangle. 
+
+
+    \item \textbf{Content Region Detection and Classification:} Even after isolating the whiteboard, processing the entire board at once is too complex for our vectorization models. To break the problem down into manageable pieces, we use OCR (Optical Character Recognition) techniques to locate the specific regions that actually contain information. We then classify each region as either handwriting or a sketch. This is a crucial step because text and drawings have different structural properties and require different specialized models to process them accurately.
+
+    \item \textbf{Semantic Vectorization:} Once the content is separated into small, classified regions, we pass each piece to its corresponding model. Instead of just reading the pixels, the goal here is to understand the structure of the ink. The model traces the shapes and outputs the exact mathematical coordinates of each stroke, turning a static image into editable vector data.
+
+    \item \textbf{Global SVG Composition:} Because we processed the whiteboard in small, separate chunks, we now need to merge the pieces back together. We take the vectorized strokes from each region and map their coordinates back to their correct original positions on the full whiteboard canvas. All of these elements are then combined into a single, unified SVG document.
+
+    \item \textbf{Render Digital Whiteboard:} Finally, this unified SVG is rendered digitally for the user to view or interact with. The system actively monitors the live camera feed, and if it detects new drawings or changes on the physical whiteboard, it triggers the pipeline to run again, keeping the digital version synchronized with the real world.
+\end{itemize}
+
+\subsection{Project Proposal}
+
+\subsubsection{Summary}
+Our plan is to create a low-cost tool to vectorize physical whiteboards into SVG for hybrid meetings. By doing so, we can meet our goal of eliminating information asymmetry, reducing presence disparity between online attendees and offline attendees.
+
+\subsubsection{Goals}
+Develop a real-time vectorized whiteboard system that enables remote participants to clearly view physical whiteboard content during hybrid meetings, successfully detecting and improving whiteboard images in at least 80\% of test cases, within 8 weeks.
+
+\subsubsection{Deliverables}
+\begin{itemize}
+    \item Develop a desktop app to display and vectorize whiteboard content in real time with whiteboard detection and SVG export.
+    \item Submit an engineering report, source code, and system design documents.
+    \item Provide testing results, risk analysis, and performance evaluation.
+    \item Prepare a final presentation, working demo, and team contribution log.
+\end{itemize}
+
+\subsubsection{Background}
+After COVID-19, hybrid meetings have become a new standard. However, this model introduces presence disparity. Specifically, a whiteboard is an important tool in meetings. But for the online attendees, observing that whiteboard through a physical camera is challenging. Perspective usually is distorted, glare, or noisy, thus creating information asymmetry, making the online attendees feel isolated and reducing their efficiency.
+
+This project is developed to solve the problem by providing a low-cost tool to vectorize whiteboards into svg.
+
+\subsubsection{Benefits and costs}
+\textbf{Benefits:}
+\begin{itemize}
+    \item Real case study for cv.
+    \item Practice collaborative problem solving.
+    \item Familiarity with rigorous software engineering frameworks.
+\end{itemize}
+\textbf{Costs:}
+\begin{itemize}
+    \item Time: $\sim$200 accumulated hours of each team member.
+    \item Financial cost: 240.000vnd/week for workplace/meeting venue.
+\end{itemize}
+
+\subsubsection{Scope}
+\textbf{In scope:}
+\begin{itemize}
+    \item Detect and crop the whiteboard area automatically.
+    \item Convert whiteboard handwriting and drawings into SVG format.
+    \item Allow users to save and export whiteboard content as SVG files.
+    \item The benchmark dataset is in English.
+\end{itemize}
+\textbf{Out of scope:}
+\begin{itemize}
+    \item Integrate into Google Meets, Teams, or any other online meeting platform.
+    \item Develop friendly UI/UX.
+    \item Develop an industrial-standard commercializable full-stack desktop application and a powerful backend that can handle multiple users.
+    \item Create scientific breakthrough.
+\end{itemize}
+
+\subsubsection{Roles and Responsibilities}
+\begin{itemize}
+
+    \item{Project Sponsor:} PhD. Bùi Văn Thạch
+    \item{Project Lead:} Đặng Nguyễn Yến Phương (Project Manager)
+    \item{Project Team:}
+\begin{table}[htbp]
+\centering
+\begin{tabularx}{\textwidth}{lXXX}
+\toprule
+\textbf{Role} & \textbf{Main} & \textbf{Sub1} & \textbf{Sub2} \\
+\midrule
+Project Manager & Yến Phương & & \\
+Lead Developer  & Quốc Bảo & Yến Phương & \\
+Full-stack Developer & Anh Kiệt & Hải Vân & Thảo Ly \\
+Business Analyst & Thảo Ly & Hoàng Ngân & \\
+Technical Writer & Hoàng Ngân & Quốc Bảo & \\
+Tester & Hải Vân & Anh Kiệt & \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\textbf{Additional Stakeholders:} MSc. Lê Đức Khoan (Technical Advisor), MSc. Nguyễn Ngọc Minh Châu (Technical Advisor)
+
+\begin{table}[htbp]
+\centering
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Task} & \textbf{Driver} & \textbf{Approver} & \textbf{Contributors} & \textbf{Informed} \\
+\midrule
+System architecture \& design & Quốc Bảo, Yến Phương & Yến Phương & Anh Kiệt, Hải Vân, Thảo Ly, Quốc Bảo, Yến Phương & PhD. Bùi Văn Thạch \\
+\addlinespace
+Core Machine Learning pipeline & Quốc Bảo, Yến Phương & Yến Phương & Anh Kiệt, Hải Vân, Thảo Ly, Quốc Bảo, Yến Phương & PhD. Bùi Văn Thạch \\
+\addlinespace
+Desktop application integration & Anh Kiệt, Hải Vân, Thảo Ly & Quốc Bảo, Yến Phương & Anh Kiệt, Hải Vân, Thảo Ly & Yến Phương \\
+\addlinespace
+System evaluation \& benchmark & Hải Vân, Anh Kiệt & Yến Phương & Hải Vân, Anh Kiệt, Thảo Ly, Hoàng Ngân & PhD. Bùi Văn Thạch, MSc. Lê Đức Khoan, MSc. Nguyễn Ngọc Minh Châu \\
+\addlinespace
+Engineering documents & Hoàng Ngân, Quốc Bảo & Yến Phương & Yến Phương, Hải Vân, Thảo Ly, Hoàng Ngân, Quốc Bảo, Anh Kiệt & PhD. Bùi Văn Thạch, MSc. Lê Đức Khoan, MSc. Nguyễn Ngọc Minh Châu \\
+\bottomrule
+\end{tabularx}
+\end{table}
+\end{itemize}
+
+\subsubsection{Measuring Success}
+\begin{itemize}
+    \item Achieve minimum 9/10 of project evaluation.
+    \item Reach at least 80\% model accuracy in benchmark dataset.
+    \item Processing time within 30 seconds.
+\end{itemize}
+\pagebreak
+
+
+
+\section*{Report API}
+\addcontentsline{toc}{section}{Report API}
+
+\section{Introduction}
+
+\subsection{Purpose}
+The API specification defines the proposed contract for submitting a selected image or frame and returning board geometry, content regions, SVG output, and processing status. Routes and schemas remain subject to approval.
+
+\subsection{Audience and responsibilities}
+\begin{itemize}
+  \item \textbf{Frontend developers}: render progress, board geometry, regions, and SVG; display recoverable errors.
+  \item \textbf{Backend developers}: validate uploads, invoke processing stages, normalize internal results, and provide export.
+  \item \textbf{Testers}: build positive, negative, and end-to-end tests against the approved schema.
+  \item \textbf{Project approver and technical advisors}: confirm scope, operational assumptions, and integration readiness.
+\end{itemize}
+The supplied project documentation does not record approval of this API contract. The approver field remains open.
+
+\subsection{Scope and terminology}
+The proposed contract covers a submitted still image or selected video frame, a structured processing result, and optional SVG retrieval. Media limits, coordinate conventions, processing mode, and result retention require approval.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabularx}{\textwidth}{|B{0.23\textwidth}|Y|}
+\toprule
+Term & Meaning in this report \\
+\midrule
+Board & Whiteboard surface detected inside an input frame. \\
+\hline
+Frame / keyframe & Still image selected from video. Supplied samples use numbered PNG frames. \\
+\hline
+Content region / portion & Crop or rectangle containing a content unit; sample XML records X, Y, W, H, and Dark for keyframe portions. \\
+\hline
+Bounding box & Rectangle around a region. Public representation proposed as x, y, width, height; units and origin require approval. \\
+\hline
+Rectification & Perspective correction that maps an angled board to a rectangular image. \\
+\hline
+SVG composition & Mapping vectorized regions back to positions on a common board canvas. \\
+\hline
+Job ID & Proposed identifier for polling a long-running asynchronous request; no job API exists in supplied code. \\
+\hline
+API backend & Proposed server-side boundary for the Python processing pipeline; the supplied materials do not confirm a web framework such as FastAPI. \\
+\hline
+API client / consumer & Frontend application that sends requests and renders the returned processing results; the architecture allows frontend framework choice rather than fixing React or Vite. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+
+\section{General API Conventions}
+
+\subsection{Base URL and versioning}
+No base URL, deployment environment, or versioning convention appears in the supplied project files. This report uses the following placeholder for examples only:
+\begin{center}
+\texttt{https://<api-host>/api/v1}
+\end{center}
+The \texttt{v1} path segment is a proposed version marker. The host, prefix, release policy, compatibility rules, and deprecation window must be confirmed before publication.
+
+\subsection{Media types, encoding, and response format}
+For a single image upload, \texttt{multipart/form-data} is a practical candidate because the request contains binary media. JSON is a practical candidate for structured results and errors. A standalone SVG file can use \texttt{image/svg+xml}. These are recommendations, not conventions established by the current source files.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabularx}{\textwidth}{|B{0.22\textwidth}|Y|P{0.22\textwidth}|}
+\toprule
+Concern & Draft convention & Evidence / status \\
+\midrule
+Request upload & \texttt{multipart/form-data}, field \texttt{file} & Proposed; no API implementation supplied. \\
+\hline
+Structured response & \texttt{application/json; charset=utf-8} & Proposed; no response model supplied. \\
+\hline
+SVG download & \texttt{image/svg+xml} or JSON-escaped SVG & Choice open. \\
+\hline
+Path prefix & \texttt{/api/v1} & Placeholder proposal only. \\
+\hline
+Authentication & Not specified & Open; do not assume anonymous access. \\
+\hline
+CORS & Not specified & Open; configure for actual frontend origin. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{File constraints, timing, and common headers}
+The supplied API materials do not establish a production timeout, upload limit, or service-level guarantee. Evaluation guidance recommends measuring runtime and task quality, while the sample data demonstrates PNG frames and crops without defining supported production formats.
+
+The Phase 1 report lists ``Processing time within 30 seconds'' as a project success criterion, and the evaluation plan recommends reporting median and p95 runtime. These are evaluation targets; they do not specify an HTTP request timeout or clarify whether upload, queueing, processing, and download are included. The supplied sample frames \texttt{vid\_\allowbreak 0001/\allowbreak 00600.png} and \texttt{vid\_\allowbreak 0002/\allowbreak 01260.png} are both 1280\,$\times$\,720. This confirms the dimensions of these examples only; the materials do not define minimum or maximum upload dimensions or file size.
+
+Recommended shared headers include \texttt{Accept: application/json} for structured responses and a request correlation identifier returned by the server. Support for idempotency keys, authentication tokens, compression, or resumable upload is not specified in the provided materials.
+\section{Endpoint Catalogue}
+
+\subsection{Endpoint inventory and approval status}
+The following paths are proposed for discussion. They do not appear in the backend snapshot and must be reviewed before frontend implementation.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabularx}{\textwidth}{|B{0.12\textwidth}|>{\ttfamily\raggedright\arraybackslash}p{0.36\textwidth}|Y|}
+\toprule
+Method & Proposed path & Purpose and status \\
+\midrule
+POST & /api/\allowbreak v1/\allowbreak whiteboards/\allowbreak process & Submit one image/keyframe for analysis; proposed synchronous MVP candidate. \\
+\hline
+GET & /api/\allowbreak v1/\allowbreak jobs/\allowbreak \{job\_\allowbreak id\} & Poll a long-running request if asynchronous processing is selected; conditional proposal. \\
+\hline
+GET & /api/\allowbreak v1/\allowbreak whiteboards/\allowbreak \{board\_\allowbreak id\}/\allowbreak svg & Download a composed SVG if results are persisted as board resources; conditional proposal. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Proposed image-processing endpoint}
+\textbf{Proposed operation:} \texttt{POST /api/v1/whiteboards/process}. The request accepts one image/keyframe and returns a normalized result after processing. This is suitable only for the first image-based MVP if measured processing time fits the approved client timeout. It is not appropriate to promise synchronous behavior for full video processing before performance is measured.
+
+\paragraph{Rationale (proposal):} The project materials prioritize delivering an MVP quickly and record processing within 30 seconds as a success criterion. According to the MVP Prototype Scope in ADR-009, the user workflow allows selecting a single video frame on the client UI, which is then submitted to the \texttt{POST /api/v1/whiteboards/process} endpoint as an independent still image. A synchronous request is therefore a candidate for a single still image when measured end-to-end time fits the client timeout; asynchronous processing remains a candidate for longer video jobs. The supplied materials do not record an approved sync/async decision.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabularx}{\textwidth}{|B{0.20\textwidth}|P{0.24\textwidth}|Y|}
+\toprule
+Part & Draft value & Status / note \\
+\midrule
+Method and path & \texttt{POST /api/\allowbreak v1/\allowbreak whiteboards/\allowbreak process} & Proposed, unapproved. \\
+\hline
+Content type & \texttt{multipart/\allowbreak form-data} & Proposed for binary image upload. \\
+\hline
+Required field & \texttt{file} & Proposed; confirm accepted media types. \\
+\hline
+Success status & \texttt{200 OK} & Applies only to synchronous proposal. \\
+\hline
+Response body & JSON with board geometry, regions, and SVG content/reference & Schema proposal in Section 6. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Illustrative request (replace host and route after approval):
+\begin{lstlisting}
+curl -X POST "https://<api-host>/api/v1/whiteboards/process" \
+  -H "Accept: application/json" \
+  -F "file=@sample-keyframe-6442.png"
+\end{lstlisting}
+
+\subsection{Optional asynchronous status and SVG export}
+If video or high-resolution processing may exceed the user-interface request window, an asynchronous job model is an alternative:
+\begin{enumerate}
+  \item \texttt{POST /api/v1/whiteboards/process} returns \texttt{202 Accepted} and a \texttt{job\_id}.
+  \item \texttt{GET /api/v1/jobs/\{job\_id\}} returns a proposed state: \texttt{queued}, \texttt{processing}, \texttt{completed}, or \texttt{failed}.
+  \item After completion, the response provides a result identifier or SVG download URL.
+\end{enumerate}
+A separate export route could return the final document with \texttt{Content-Type: image/svg+xml}. The pipeline includes SVG composition, but the supplied files do not specify a route, persistence model, expiration, or whether SVG is embedded in JSON or downloaded as a file.
+
+\pagebreak
+\section{Data Schemas}
+
+\subsection{Input schema}
+The example request below is a proposed image-based contract. No request schema exists in the supplied code. The sample workbook identifies videos using IDs and train/test flags, while annotation samples identify lectures and video files in XML. These are dataset fields, not mandatory API fields.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabularx}{\textwidth}{|>{\ttfamily\bfseries\raggedright\arraybackslash}p{0.23\textwidth}|P{0.19\textwidth}|Y|}
+\toprule
+Field & Type & Requirement / definition \\
+\midrule
+file & Binary file & Required in proposed image mode; extension and MIME allowlist TBD. \\
+\hline
+source\_id & String & Optional client-provided identifier for tracing; acceptance TBD. \\
+\hline
+frame\_index & Integer & Optional only if a video frame is submitted; unit and origin TBD. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Board and content-region schema}
+The prototype's corner validator expects exactly four finite points ordered top-left, top-right, bottom-right, bottom-left, inside image bounds; it also rejects non-convex or very small quadrilaterals. This gives evidence for a useful public corner convention, though the API must still decide whether coordinates use pixels or normalized values.
+
+The annotation XML stores portions using \texttt{X}, \texttt{Y}, \texttt{W}, \texttt{H}, and \texttt{Dark}. In the supplied \texttt{LectureMath\_\allowbreak 00000\_\allowbreak 000\_\allowbreak 001/\allowbreak portions.xml}, one sample contains 8 keyframes and 71 portions. For keyframe 6442, its first portion records \texttt{X=219}, \texttt{Y=309}, \texttt{W=607}, and \texttt{H=107}; the proposed JSON bounding box maps these names to \texttt{x=219}, \texttt{y=309}, \texttt{width=607}, and \texttt{height=107}. This is a field-name mapping from the supplied XML, not an approved public schema; coordinate origin and units remain unspecified.
+
+\begin{lstlisting}
+{
+  "board": {
+    "width": 1920,
+    "height": 1080,
+    "corners": [[120, 90], [1810, 105], [1795, 980], [100, 965]],
+    "corner_order": ["top_left", "top_right", "bottom_right", "bottom_left"]
+  },
+  "regions": [
+    {
+      "id": "region-001",
+      "content_type": "handwriting",
+      "bounding_box": {"x": 219, "y": 309, "width": 607, "height": 107},
+      "coordinate_space": "source_image_pixels"
+    }
+  ]
+}
+\end{lstlisting}
+All values above are illustrative and are not model predictions from the sample image. The XML is annotation data; no run output or ground-truth API response was supplied.
+
+\subsection{SVG and complete-result schema}
+The pipeline describes separate sketch-to-SVG and handwriting-to-SVG branches, followed by perspective mapping and composition. The API should identify canvas dimensions and preserve each region's location so the frontend can render or export the complete board.
+
+Two output encodings are reasonable: inline \texttt{svg\_content} in JSON for a small synchronous result, or \texttt{result\_url} to an \texttt{image/svg+xml} resource for larger/persisted output. The supplied project and dataset files contain no SVG output example, so neither representation is confirmed.
+
+\begin{lstlisting}
+{
+  "status": "completed",
+  "board_id": "board-example",
+  "processing_time_ms": 4200,
+  "source": {"width": 1920, "height": 1080, "frame_index": null},
+  "board": {
+    "width": 1690,
+    "height": 875,
+    "corners": [[120, 90], [1810, 105], [1795, 980], [100, 965]]
+  },
+  "regions": [
+    {
+      "id": "region-001",
+      "content_type": "handwriting",
+      "bounding_box": {"x": 219, "y": 309, "width": 607, "height": 107},
+      "svg_content": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 607 107\">...</svg>"
+    }
+  ],
+  "svg_content": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1690 875\">...</svg>"
+}
+\end{lstlisting}
+This is a schema illustration, not an observed response. Content types, field names, coordinate transforms, whether region SVGs are returned, and delivery of the composed SVG require approval.
+
+\pagebreak
+\section{Errors, Security, and Operations}
+
+\subsection{Error response and status mapping}
+The prototype can return \texttt{no\_board}, review statuses, and geometry-related outcomes; the perspective function raises \texttt{ValueError} for invalid images or corners. These are internal Python outcomes, not HTTP mappings.
+
+The table below proposes initial mappings. In particular, a valid image with no detected board may be represented as a structured processing result rather than a malformed-request error. The team should approve consistent semantics.
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabularx}{\textwidth}{|B{0.17\textwidth}|P{0.28\textwidth}|Y|}
+\toprule
+Candidate status & Example condition & Proposed client behavior \\
+\midrule
+400 & Missing upload field or malformed request & Ask the user to select a file and retry. \\
+\hline
+413 & File exceeds approved size limit & Explain the limit after one is defined. \\
+\hline
+415 & Unsupported media type & List supported formats after approval. \\
+\hline
+422 & File decodes but cannot be processed, or board is not found & Return a stable application code and actionable message; exact mapping TBD. \\
+\hline
+500 & Unexpected backend failure & Show a generic retry/contact message; do not expose stack traces. \\
+\hline
+503 & Processing dependency unavailable & Allow retry with backoff; distinguish from content-detection failure. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The detector source returns the internal status \texttt{no\_board} when no mask is found and \texttt{review\_<method>} when its ROI candidate stage cannot produce corners; the geometry validator also returns review and invalid-geometry statuses. Translating these outcomes to HTTP 422 and an application code such as \texttt{BOARD\_NOT\_DETECTED} is a proposal only. The supplied code does not define whether review-required outcomes should share that code or use a separate one.
+
+Illustrative error body:
+\begin{lstlisting}
+{
+  "error": {
+    "code": "BOARD_NOT_DETECTED",
+    "message": "No whiteboard could be detected in the submitted image.",
+    "request_id": "req-example",
+    "details": []
+  }
+}
+\end{lstlisting}
+The public code \texttt{BOARD\_NOT\_DETECTED} is a proposal, not the internal status \texttt{no\_board}. Do not expose exception traces, local paths, or model internals to clients.
+
+\subsection{Privacy, storage, and operational behavior}
+The available project files do not say where input media/results are stored, whether videos are retained, how long jobs/results remain available, who may access them, or how deletion is requested. Since sample frames may include people, resolve these policies before processing real meeting media.
+
+The API specification should also define logging. A request identifier and stage-level failure category would align with the evaluation document's proposed per-image, per-stage failure records; log retention and access are undefined.
+
+\subsection{Performance and availability}
+The supplied project files do not establish an API timeout or service-level target. Evaluation guidance recommends reporting median and p95 runtime, end-to-end success rate, and failure rate by stage. The API document should define whether timing includes upload, queue wait, ML processing, SVG composition, and download.
+
+\section{Testing}
+Contract tests should verify the public interface independently from model quality. Recommended initial cases:
+\begin{enumerate}
+  \item A supported image produces a response matching the approved schema.
+  \item An invalid or missing file produces the approved client-error shape.
+  \item A valid image with no detectable board follows the agreed no-board behavior.
+  \item Corner arrays contain four finite, convex, in-bounds points in the documented order.
+  \item Region boxes are in bounds and use the documented coordinate space.
+  \item Returned SVG parses and renders; expected regions remain aligned after composition.
+  \item If asynchronous mode is chosen, job transitions and completed-result retrieval follow the documented lifecycle.
+\end{enumerate}
+Model accuracy and model-quality metrics are covered in the MVP evaluation plan.
+
+The sample annotation package can support test-fixture exploration: \texttt{portions.xml} provides region rectangles per keyframe, \texttt{segments.xml} provides temporal segments, and \texttt{unique\_ccs.xml} lists connected-component identifiers. These are dataset annotations, not an API conformance suite.
+
+\pagebreak
+\appendix
+\section{Decision Register}
+Replace each TBD with a decision, owner, and date. Proposed values are suggestions only.
+
+\begin{longtable}{|B{0.06\textwidth}|P{0.25\textwidth}|P{0.45\textwidth}|P{0.14\textwidth}|}
+\toprule
+ID & Decision needed & Current state / information to add & Status \\
+\midrule
+\endfirsthead
+\toprule
+ID & Decision needed & Current state / information to add & Status \\
+\midrule
+\endhead
+D1 & API scope and input & Confirmed for MVP Demo (ADR-009): Manual frame selection from video on client-side; backend processes selected frames independently as still images. & Approved \\
+\hline
+D2 & Processing mode & Sync mode selected for Release 1 (single-frame processing). Async processing deferred for future full-video background jobs. & Approved \\
+\hline
+D3 & Client, transport, routes, and base URL & Confirm frontend stack and transport. Paths and \texttt{/api/v1} are placeholders; add deployed host and final routes. & TBD \\
+\hline
+D4 & Request constraints & Add allowed MIME types/extensions, file size and dimensions, video duration, frame-index units, concurrency/rate limits, and limits by media type. & TBD \\
+\hline
+D5 & Region schema & Confirm rectangle/polygon/mask, coordinate origin/units, ordering, and raw-vs-rectified space. & TBD \\
+\hline
+D6 & Result delivery & Choose inline SVG, region SVGs, export route, persisted URL, or combination. & TBD \\
+\hline
+D7 & Error semantics & Map internal statuses/exceptions to stable HTTP and application codes. & TBD \\
+\hline
+D8 & Security and privacy & Define authentication, authorization, CORS origins, encryption, retention/deletion, and log redaction/access. & TBD \\
+\hline
+D9 & Performance & Confirm timeout/SLA, availability expectations, and which processing stages timing includes. & TBD \\
+\hline
+D10 & Versioning & Approve URI/header strategy, compatibility rules, and deprecation policy. & TBD \\
+\hline
+D11 & Detection alignment and board history & Resolve PSENet content-region plan versus YOLOE whiteboard-detection prototype boundary. Decide whether change detection/history is in scope and whether changes create revisions or independent results. & TBD \\
+\hline
+D12 & Approval and publication & Name reviewer/approver, repository path, and final report link. & TBD \\
+\bottomrule
+\end{longtable}
+
+\pagebreak
+\section{Illustrative Request and Response Pair}
+This appendix consolidates the draft proposal. It is not production-ready until relevant Decision Register items are approved.
+
+\begin{lstlisting}
+POST /api/v1/whiteboards/process
+Content-Type: multipart/form-data
+Accept: application/json
+
+file=@whiteboard.png
+\end{lstlisting}
+
+\begin{lstlisting}
+{
+  "status": "completed",
+  "board_id": "board-example",
+  "source": {"width": 1920, "height": 1080},
+  "board": {
+    "width": 1690,
+    "height": 875,
+    "corners": [[120,90],[1810,105],[1795,980],[100,965]]
+  },
+  "regions": [
+    {
+      "id": "region-001",
+      "content_type": "handwriting",
+      "bounding_box": {"x": 219, "y": 309, "width": 607, "height": 107},
+      "svg_content": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 607 107\">...</svg>"
+    }
+  ],
+  "svg_content": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1690 875\">...</svg>"
+}
+\end{lstlisting}
+
+
+\newpage
+\section*{Report MVP}
+\addcontentsline{toc}{section}{Report MVP}
+\renewcommand{\thesection}{\arabic{section}}
+\setcounter{section}{7}
+\section*{Executive Summary}\addcontentsline{toc}{section}{Executive Summary}
+BOARD2VEC explores converting whiteboard content into reusable vector graphics. This working report describes a proposed MVP: upload a short video, manually select a frame, process its board content, then preview, compare, and download an SVG. Draft project records propose board detection and perspective correction, region detection, handwriting/sketch classification, vectorization, and SVG composition. The requirements and architecture records remain pending review, so planned behavior is distinguished from verified implementation. A newly supplied annotation application, \texttt{b2v-annotator-main}, provides a PyQt6 desktop interface with AABB, OBB, classification, and SVG task workflows, plus a FastAPI task backend. It is a ground-truth labeling utility; its presence does not prove integration with the video-to-SVG MVP. Available materials include dataset examples and a limited synthetic keyframe smoke test, but no confirmed end-to-end MVP results.
+
+\section*{Abbreviations}\addcontentsline{toc}{section}{Abbreviations}
+\begin{tabularx}{\textwidth}{|P{.2\textwidth}|Y|}\hline AABB&Axis-aligned bounding box\\\hline OBB&Oriented bounding box\\\hline SVG&Scalable Vector Graphics\\\hline MVP&Minimum viable product\\\hline API&Application programming interface\\\hline IoU&Intersection over Union\\\hline PSENet&Progressive Scale Expansion Network\\\hline CLIP&Contrastive Language-Image Pre-training\\\hline\end{tabularx}
+\newpage
+\section{Project and Team Overview}
+\subsection{Project}
+BOARD2VEC investigates transforming selected whiteboard content into scalable vector output. The supplied material includes requirements, architecture decisions, repositories, demo/design images, annotation tooling, datasets, and evaluation proposals at different maturity levels.
+\subsection{Purpose}
+This report organizes the problem, requirements, proposed MVP, system/data design, implementation evidence, evaluation plan, limitations, and contribution record. It is a review draft, not a claim of final approval.
+\section{MVP Scope and Boundaries}
+\subsection{Proposed In-Scope Workflow}
+The draft is \textbf{upload video $\rightarrow$ manually select one frame $\rightarrow$ process board $\rightarrow$ preview, compare, and download SVG}. Proposed components: OpenCV board detection/perspective correction, fine-tuned PSENet content-region detection, zero-shot CLIP classification, InkSight/DeepSketch adapters, and SVG composition in shared board coordinates. React/Vite and Python/FastAPI are proposed client/backend technologies; confirm implementation before describing them as delivered.
+\subsection{Out of Scope}
+Automatic keyframe choice, live camera/realtime streaming, continuous board updates or temporal tracking, SVG editing, and reconstruction of lecturer-occluded content are deferred. No realtime performance claim is supported.
+\subsection{Assumptions and Open Decisions}
+Dependencies include codecs, model weights, compute, storage, frontend/backend integration, and demo environment. Confirm formats, duration/upload limits, environment, reference samples, SVG acceptance criteria, timeout behavior, empty/uncertain responses, API contract, and formal approval. Still-image fallback does not fulfill the video workflow.
+\newpage
+\section{System Architecture and Data Pipeline}
+\subsection{Proposed Architecture}
+ADR-010 proposes backend areas: \texttt{src/api/} routes/validation; \texttt{src/application/} workflow/failures; \texttt{src/domain/} core rules/data; and \texttt{src/infrastructure/} video, OpenCV, models, SVG, and storage. Dependencies point inward; domain is library-independent. The React/Vite frontend is a separate proposal.
+\begin{figure}[H]\centering\includegraphics[width=\textwidth,height=7cm,keepaspectratio]{system-design.png}\caption{Project architecture design.}
+\label{fig:system}\end{figure}
+\subsection{Processing Flow}
+Candidate flow: upload and seek video; select frame; submit; detect/rectify board; find regions; classify; vectorize; compose SVG in board coordinates; return, preview, compare, and download. Errors should identify invalid input, no board, empty content, uncertain result, or technical failure.
+\begin{figure}[H]\centering\includegraphics[width=\textwidth,height=7cm,keepaspectratio]{pipeline.png}\caption{Project data-pipeline illustration.}
+\label{fig:pipeline}\end{figure}
+\subsection{Dataset and Annotation}
+The available dataset contains 231 PNG keyframes and 462 JSON annotation files across keyframe, AABB, and OBB collections. The excerpts below come from the same video/frame identifier and illustrate distinct representations. Values are rounded for readability; verify pairing, coordinate convention, class semantics, and split policy before evaluation.
+\begin{figure}[H]\centering\includegraphics[width=.75\textwidth,height=6cm,keepaspectratio]{menu.png}\caption{Main interface of the b2v-annotator.}\end{figure}
+\begin{figure}[H]\centering\includegraphics[width=.75\textwidth,height=6cm,keepaspectratio]{obb-label-example.png}\caption{OBB annotation example.}\end{figure}
+\begin{figure}[H]\centering\includegraphics[width=.48\textwidth,height=5cm,keepaspectratio]{aabb-before.png}\hfill\includegraphics[width=.48\textwidth,height=5cm,keepaspectratio]{aabb-after.png}\caption{AABB annotation examples.}\end{figure}
+\newpage
+\paragraph{OBB ground-truth example.} The \texttt{board\_obb} array in \texttt{obb/vid\_0001/06480.json} stores four corner points for the board boundary. Each point has image-coordinate fields \texttt{x} and \texttt{y}; this record does not include a confidence score or semantic class.
+\begin{lstlisting}
+{
+  "board_obb": [
+    {"x": 0.0,    "y": 44.0},
+    {"x": 1280.0, "y": 54.0},
+    {"x": 1280.0, "y": 687.0},
+    {"x": 0.0,    "y": 678.0}
+  ]
+}
+\end{lstlisting}
+\paragraph{AABB content-region example.} The \texttt{boxes} array in \texttt{aabb/vid\_0001/06480.json} stores axis-aligned rectangles. Here \texttt{x,y} mark the rectangle origin and \texttt{w,h} its width and height. The file has ten boxes; two are shown.
+\begin{lstlisting}
+{
+  "boxes": [
+    {"x": 136.85, "y": 205.00, "w": 432.40, "h": 70.15},
+    {"x": 139.15, "y": 288.95, "w": 190.90, "h": 117.30}
+  ]
+}
+\end{lstlisting}
+\subsection{Annotation Utility: b2v-annotator-main}
+The README describes a ground-truth annotation tool. Its PyQt6 desktop app provides OBB, AABB, classification, and SVG task screens; it requests input/output folders, builds local tasks, and submits work to a FastAPI backend. Backend task routes cover status checks, claim/unclaim/reclaim, and submissions. AABB strategy uses keyframes plus OBB JSON input and writes AABB JSON output; OBB uses keyframes and OBB output. This supports dataset preparation and evaluation, but is not evidence that the utility is the MVP end-user interface or is connected to video-to-SVG processing.
+The repository specifies Python 3.13 and packages including PyQt6, FastAPI, Uvicorn, Beanie/Motor and MongoDB-related dependencies. It includes \texttt{.example.env}. Configure database/backend settings before running. README does not give a complete tested launch procedure; the team must verify exact commands and services.
+\subsection{Separate Keyframe Work}
+ADR-033 proposes TransNetV2 shot detection and OpenCV medoid frame selection; its limited smoke test used a synthetic 90-frame/two-shot clip and reports two PNG keyframes plus CSV/log checks. It is under review and distinct from MVP manual frame selection, which defers automatic selection. Do not claim integration without confirmation.
+\newpage
+\section{Implementation and Integration}
+\subsection{Technology and Boundaries}
+MVP records propose React/Vite, Python/FastAPI, OpenCV, PSENet, CLIP, InkSight and DeepSketch. The separate annotator uses PyQt6 with a FastAPI task backend. The annotator prepares labels; it should not be conflated with the proposed video-to-SVG client.
+\subsection{Annotator Source Map}
+\begin{longtable}{|P{.28\textwidth}|P{.29\textwidth}|P{.33\textwidth}|}
+\hline
+\textbf{Path} & \textbf{Purpose} & \textbf{Observed evidence} \\
+\hline
+\texttt{src/\allowbreak frontend/\allowbreak main.py} & Desktop entry/navigation & Creates PyQt app and task screens \\
+\hline
+\texttt{frontend/\allowbreak core/} & API client/data manager & Connects GUI and configures folders \\
+\hline
+\texttt{frontend/\allowbreak tasks/\allowbreak aabb,\allowbreak obb/} & Box labeling & Task strategies and canvas/screens \\
+\hline
+\texttt{frontend/\allowbreak tasks/\allowbreak classify,\allowbreak svg/} & Classification/SVG annotation & Task-specific screens and services \\
+\hline
+\texttt{frontend/\allowbreak ui/} & Shared UI & Login, task selection, components, styling \\
+\hline
+\texttt{src/\allowbreak backend/\allowbreak app/} & Task API & Routes, schemas, use cases \\
+\hline
+\texttt{backend/\allowbreak domain/} & Domain models & Task data representation \\
+\hline
+\texttt{backend/\allowbreak infra/} & Configuration/persistence & Settings and database integration \\
+\hline
+\texttt{environment.yml},\allowbreak \texttt{requirements.txt} & Dependencies & Python 3.13, PyQt6, FastAPI, database libraries \\
+\hline
+\end{longtable}
+\paragraph{AABB task construction.} The strategy matches each OBB JSON with an image using the video directory and frame stem, rejects missing or malformed board polygons, and constructs an output location for the AABB annotation. This excerpt shows the guard and task identifier used by the actual local task scanner.
+\begin{lstlisting}[language=Python]
+obb_coords = data.get("board_obb")
+if not obb_coords or len(obb_coords) != 4:
+    continue
+
+task_id = f"{video_name}_{frame}_{self.task_type}"
+output_path = output_dir / video_name / f"{frame}.json"
+\end{lstlisting}
+\newpage
+\paragraph{Perspective crop handling.} In the AABB canvas, the four board points define a polygon mask. The polygon is intersected with the source image bounds; the resulting offset is retained so annotations can be displayed relative to the crop while preserving their source-image coordinates.
+\begin{lstlisting}[language=Python]
+points = [QPointF(p["x"], p["y"]) for p in crop_coords]
+polygon = QPolygonF(points)
+path = QPainterPath()
+path.addPolygon(polygon)
+painter.setClipPath(path)
+bounding_rect = polygon.boundingRect().toRect()
+intersected_rect = bounding_rect.intersected(pixmap.rect())
+self.crop_offset_x = intersected_rect.x()
+self.crop_offset_y = intersected_rect.y()
+pixmap = masked_pixmap.copy(intersected_rect)
+\end{lstlisting}
+\subsection{Setup and Integration Gaps}
+VS Code is an editor, not a runtime. The annotator needs a compatible Python environment and listed dependencies; backend operation also needs configured services. Supplied files do not establish a tested clean install, database URI, or launch sequence. Confirm environment variables, MongoDB availability, operating system, and commands with maintainers. MVP API contract, model assets, and storage remain unconfirmed.
+\paragraph{Configuration example.} The backend code provides local defaults below; these are configuration defaults, not evidence of a deployed database. The example environment file leaves the settings as placeholders, so the team should supply deployment-specific values without committing credentials.
+\begin{lstlisting}
+MONGO_URI=mongodb://localhost:27017
+DB_NAME=board2vec_db
+LOCK_TIMEOUT_MINUTES=30
+\end{lstlisting}
+\newpage
+\section{Testing, Evaluation, and Results}
+\subsection{Available Evidence}
+ADR-033 records a limited smoke test: a synthetic 90-frame, two-shot video produced two keyframes; CSV metadata/logs, unique IDs, and rerun-skip behavior were checked. This concerns the extraction script only, not end-to-end manual-frame video-to-SVG processing or annotator production readiness.
+\begin{table}[H]\centering\begin{tabularx}{\textwidth}{|P{.24\textwidth}|P{.34\textwidth}|Y|}\hline\textbf{Test evidence}&\textbf{Reported observation}&\textbf{What it supports}\\\hline Synthetic input&90 frames with two predefined shots&Smoke test of the separate keyframe extraction utility\\\hline Output&Two PNG keyframes; metadata and log CSV files&Basic export and metadata generation\\\hline Consistency checks&Unique frame IDs and rerun-skip behavior checked&Limited functional checks of the extraction script\\\hline End-to-end MVP&No video-to-SVG result or benchmark supplied&Must be tested before claiming MVP acceptance\\\hline\end{tabularx}\caption{Evidence currently recorded in the keyframe-strategy decision note; raw run logs and reproducible test commands should be attached by the team.}\end{table}
+\subsection{Evaluation Plan}
+Use a fixed held-out set including handwriting, sketches, mixed content, perspective, glare, blur, and partial occlusion where available. Freeze definitions/thresholds and record sample ID, version, configuration, outputs, runtime, and failures.
+\begin{table}[H]\centering\begin{tabularx}{\textwidth}{|P{.22\textwidth}|P{.34\textwidth}|Y|}\hline\textbf{Stage}&\textbf{Candidate metrics}&\textbf{Evidence needed}\\\hline Detection&Precision, recall, F1, IoU, corner error&Ground truth and matching rule\\\hline Rectification&Landmark reprojection error&Matched landmarks\\\hline Classification&Macro-F1, confusion matrix&Labeled representative regions\\\hline Vector output&Chamfer, SVG validity/completeness&Reference paths and matching rule\\\hline End-to-end&Success, stage failures, median/p95 runtime&Logs and agreed success definition\\\hline\end{tabularx}\caption{Proposed measures only; no benchmark scores supplied.}\end{table}
+\subsection{Results and Error Analysis}
+No confirmed MVP metrics, thresholds, or user-study results are supplied. Complete after testing. Record sample, stage, failure category, severity, expected/observed output, metric, notes, and evidence. Give numerator/denominator for rates; avoid undocumented aggregate scores.
+\section{Limitations, Risks, and Future Work}
+\subsection{Limitations}
+Manual selection does not automatically find the best frame. Independent-frame processing cannot reconstruct changes or occlusion over time. Shot-change detection differs from detecting writing; pixel differences can reflect lighting, camera movement, or occlusion. SVG validity does not ensure semantic correctness. The annotator README does not establish a fully tested setup.
+\subsection{Risks and Mitigations}
+\begin{longtable}{|P{.23\textwidth}|P{.33\textwidth}|P{.34\textwidth}|}\hline\textbf{Risk}&\textbf{Impact}&\textbf{Mitigation}\\\hline Model quality/availability&Missing regions/poor paths&Test stages; record model provenance\\\hline Input variability&Decode errors, glare, blur&Define limits; include difficult samples\\\hline Integration uncertainty&Incomplete demo&Agree API/environment; verify vertical slice\\\hline Label inconsistency&Weak training/evaluation&Publish guide and review samples\\\hline Scope confusion&Automatic selection conflated with manual MVP&Track ADR-033 separately\\\hline\end{longtable}
+\subsection{Future Work}
+Subject to MVP validation: automatic frame selection, temporal board reconstruction, occlusion/addition/erasure handling, SVG editing, OCR/semantic checks, and performance optimization.
+\newpage
+\section{Team Contributions and Conclusion}
+\subsection{Team Task List}
+The following task titles are transcribed from all columns of the member-filtered GitHub project screenshots in the Mission folder.
+\begin{longtable}{|P{.22\textwidth}|P{.72\textwidth}|}\hline\textbf{Member}&\textbf{Task List}\\\hline
+Phan Quốc Bảo&Prepare SVG for each content region; Detect oriented bounding box from keyframes; Write API specification; Set ground truth dataset; Create repository for dataset; Create system design and tech stack; Write Project Proposal and PoC Report; Create GitHub folder; Create pipeline; Update ADR and add system design; Set up project structure and update README; Add ADR-002; Add pipeline.\\\hline
+Đặng Nguyễn Yến Phương&Prepare SVG for each content region; Define prototype user flow and UI; Create software architecture; Set ground truth dataset; Finalize MVP scope for prototype demo; Create repository for frontend; Choose video dataset; Prepare dataset; Create system design and tech stack; Prepare Phase 1 Presentation Slides; Create pipeline; Create repository for dataset.\\\hline
+Trương Thị Thảo Ly&Prepare SVG for each content region; Detect oriented bounding box from keyframes; Initialize the React + Vite frontend for the MVP; Define prototype user flow and UI; Set ground truth dataset; Detect whiteboard and correct perspective; Write user story for MVP; Detect keyframe from video dataset; Create repository for dataset; Prepare Phase 1 Presentation Slides.\\\hline
+Trần Thị Hải Vân&Prepare SVG for each content region; Detect oriented bounding box from keyframes; Initialize the React + Vite frontend for the MVP; Create MVP page layout; Set ground truth dataset; Identify metrics for whiteboard vectorization; Create repository for dataset; Prepare Phase 1 Presentation Slides.\\\hline
+Phan Anh Kiệt&Binary classification of handwriting and sketches; Prepare SVG for each content region; Detect content region and classify; Detect oriented bounding box from keyframes; Set ground truth dataset; Create repository for dataset; Create system design and tech stack; Write Project Proposal and PoC Report; Create pipeline; Initialize the React + Vite frontend for the MVP; Add pipeline.\\\hline
+Nguyễn Đăng Hoàng Ngân&Prepare SVG for each content region; Detect oriented bounding box from keyframes; Write API specification; Set ground truth dataset; Outline MVP report and assign sections; Create repository for dataset; Prepare Phase 1 Presentation Slides; Create Report outline.\\\hline
+\end{longtable}\subsection{Conclusion}
+The supplied artifacts describe a plausible MVP and supporting annotation utility, but approval, operational constraints, integration status, and end-to-end results need confirmation. Next, approve scope/interfaces, standardize labels, run the complete video-to-SVG path, evaluate using agreed measures, and attach contribution evidence.
+\section*{References}
+\addcontentsline{toc}{section}{References}
+\begin{enumerate}
+\item BOARD2VEC, \textit{MVP User Stories}, dated 1 November 2026.
+\item BOARD2VEC, \textit{ADR-009: Define the MVP Scope for the November 8 Prototype Demo}, draft.
+\item BOARD2VEC, \textit{ADR-010: Use Clean Architecture for the Backend}, draft.
+\item BOARD2VEC, \textit{ADR-033: Choose TransNetV2 and Medoid-Based Keyframe Extraction}, under review.
+\item BOARD2VEC, \textit{b2v-annotator Source Code and Dependency Manifests}.
+\item BOARD2VEC, \textit{Evaluation Metrics, Project Repositories, Annotation Dataset, and Course Report}.
+\item BOARD2VEC, \textit{Main Project Repository Snapshot}, \sourcepath{meeting-intelligence-assistant-main/}.
+\item BOARD2VEC, \textit{Whiteboard Perspective Feature Snapshot}, \sourcepath{meeting-intelligence-assistant-feat-whiteboard-perspective/}.
+\item BOARD2VEC, \textit{Supplied Lecture and Video-Frame Datasets}, \sourcepath{dataset/}.
+\end{enumerate}
+\end{document}
