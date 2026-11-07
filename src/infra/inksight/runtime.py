@@ -1,5 +1,3 @@
-"""InkSight Small-p inference in a separate Python environment."""
-
 import contextlib
 import json
 import os
@@ -7,6 +5,9 @@ from pathlib import Path
 import re
 import sys
 import xml.etree.ElementTree as ET
+
+import tensorflow as tf
+import tensorflow_text 
 
 import cv2
 import numpy as np
@@ -21,8 +22,7 @@ def load_model(model_path):
     os.environ.setdefault("TF_USE_LEGACY_KERAS", "1")
     os.environ.setdefault("TF_FORCE_GPU_ALLOW_GROWTH", "true")
 
-    import tensorflow as tf
-    import tensorflow_text  # Registers TensorFlow text operations.
+
 
     if Path(model_path).is_dir():
         model = tf.saved_model.load(str(model_path))
