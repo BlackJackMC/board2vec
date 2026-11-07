@@ -10,3 +10,8 @@ tests/shared/data/**
 
 tests/artifacts/**
 !tests/artifacts/.gitkeep
+# Isolated model runtimes and full upstream audit checkout
+.ruff_cache/
+.venv-craft/
+.cache/
+.pytest_cache/
