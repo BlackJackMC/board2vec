@@ -6,5 +6,5 @@ from domain.region_type import RegionType
 
 class ClassificationModelGateway(ABC):
     @abstractmethod
-    def predict(self, board: Board, bounding_box: Sequence[BoundingBox]) -> RegionType:
+    def predict(self, board: Board, bounding_box: Sequence[BoundingBox]) -> Sequence[RegionType]:
         pass
