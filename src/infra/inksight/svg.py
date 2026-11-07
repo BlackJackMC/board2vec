@@ -16,7 +16,7 @@ class InkSightModel(SvgModelGateway):
         model_path="Derendering/InkSight-Small-p",
         timeout=600,
     ):
-        self.python = str(Path(python).resolve(strict=True))
+        self.python = str(Path(python).absolute())
         self.model_path = str(model_path)
         self.timeout = timeout
         self.runtime = str(Path(__file__).with_name("runtime.py"))

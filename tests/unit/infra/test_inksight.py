@@ -12,7 +12,7 @@ from PIL import Image
 
 from domain.bounding_box import BoundingBox
 from domain.entities import Board
-from infra.inksight.model import InkSightModel
+from infra.inksight.svg import InkSightModel
 from infra.inksight import runtime
 from tests.shared.mocks.svg_input import get_mock_svg_input
 
