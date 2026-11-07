@@ -20,26 +20,12 @@ def get_pt_mask(edge_map_x, edge_map_y):
 def get_valence_np(edge_map_x, edge_map_y):
     edge_map_x = edge_map_x.astype(bool)
     edge_map_y = edge_map_y.astype(bool)
-    valence_x, valence_y, pt_mask = get_pt_mask(edge_map_x, edge_map_y)
-
-    
+    valence_x, valence_y, pt_mask = get_pt_mask(edge_map_x, edge_map_y) 
     valence_map = valence_x + valence_y
     assert valence_map.max() <= 4
-
-    
     return valence_map, pt_mask
 
 def init_base_coord(pt_map, device, gsizes):
-
-
-
-
-
-
-
-
-
-
     b, _, h, w = pt_map.shape
     base_coord = []
     for gsize in gsizes:
@@ -56,43 +42,18 @@ def init_base_coord(pt_map, device, gsizes):
     return base_coord.to(device)
 
 def pre_to_map(edge_pre, stroke_mask = None):
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     softmax = torch.nn.Softmax(dim = -1)
     relu = torch.nn.ReLU()
-
-    
     c = edge_pre.shape[-1]
     if c == 4:
         edge_map_temp = softmax(edge_pre)
         edge_mask = edge_map_temp.argmax(dim = -1)
-        edge_mask = F.one_hot(edge_mask, num_classes=4)
-        
-        
-        
+        edge_mask = F.one_hot(edge_mask, num_classes=4)      
         edge_map_temp = (edge_map_temp + 2) * edge_mask +  edge_map_temp * (1 - edge_mask)
-        edge_map_temp = edge_map_temp - 1
-        
-        
+        edge_map_temp = edge_map_temp - 1       
         edge_map = torch.clamp(relu(edge_map_temp), min = 0, max = 1)
         edge_map_x = edge_map[...,1] + edge_map[...,3]
-        edge_map_y = edge_map[...,2] + edge_map[...,3]
-
-    
+        edge_map_y = edge_map[...,2] + edge_map[...,3]   
     elif c == 2:
         edge_mask = (torch.sigmoid(edge_pre) > 0.5).float()
         edge_prediction = torch.sigmoid(edge_pre)
@@ -100,15 +61,12 @@ def pre_to_map(edge_pre, stroke_mask = None):
         edge_map = torch.clamp(relu(edge_prediction), min = 0, max = 1)
         edge_map_x = edge_map[...,0]
         edge_map_y = edge_map[...,1]
-    
     else:
-        
         assert c == 1
         edge_map = edge_pre.squeeze(dim = -1).long()
         edge_map_x = torch.logical_or((edge_map == 1), (edge_map == 3)).float()
         edge_map_y = torch.logical_or((edge_map == 2), (edge_map == 3)).float()
-        edge_map = F.one_hot(edge_map, num_classes = 4).float()
-    
+        edge_map = F.one_hot(edge_map, num_classes = 4).float() 
     if stroke_mask is not None:
         edge_map_x = edge_map_x * stroke_mask.squeeze().long()
         edge_map_y = edge_map_y * stroke_mask.squeeze().long()
@@ -140,115 +98,36 @@ def logical_minus(a, b):
     return a^b&a
 
 def map_to_lines(edge_map, keypt_map, tensor_input = False, refine = False):
-
-
-
-
-
-
-
-
-
-
-
-
-
-    
-
-
-
-
-
-
-
-
-
-
-
-
     if tensor_input:
         edge_map = edge_map.squeeze().detach().to(bool).cpu().numpy()
         keypt_map = keypt_map.squeeze().detach().cpu().numpy()
     h, w, _= edge_map.shape
-    
     if refine:
         edge_map = edge_map.astype(bool)
-        
         edge_map = cut_branch(edge_map)
-        skel = remove_stray(edge_map[..., 0]|edge_map[..., 1])
-
-
-
-        
+        skel = remove_stray(edge_map[..., 0]|edge_map[..., 1])   
         skel = edge_map[..., 0] | edge_map[..., 1]
         skel = remove_parallel(skel, edge_map)
         edge_map = fill_edge_hole(edge_map & skel[..., np.newaxis])
         edge_map = cut_branch(edge_map & skel[..., np.newaxis])
-        
-
-    assert edge_map.shape[0] == keypt_map.shape[0] and edge_map.shape[1] == keypt_map.shape[1]
-    
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-    
-    
-    
+    assert edge_map.shape[0] == keypt_map.shape[0] and edge_map.shape[1] == keypt_map.shape[1]  
     wherex_left = np.where( edge_map[1:,:,0] )
     wherex_right = ( wherex_left[0] + 1, wherex_left[1] )
     wherey_up = np.where( edge_map[:,1:,1] )
     wherey_down = ( wherey_up[0], wherey_up[1] + 1 )
-    
-    
     line_segments = np.zeros( ( len(wherex_left[0]) + len(wherey_up[0]), 2, 2 ), dtype = keypt_map.dtype )
-    
     line_segments[ :len(wherex_left[0]), 0, : ] = keypt_map[ wherex_left ]
     line_segments[ :len(wherex_left[0]), 1, : ] = keypt_map[ wherex_right ]
     line_segments[ len(wherex_left[0]):, 0, : ] = keypt_map[ wherey_up ]
     line_segments[ len(wherex_left[0]):, 1, : ] = keypt_map[ wherey_down ]
-    
     line_segments = line_segments[ ( line_segments[:,0,:] != line_segments[:,1,:] ).any( axis = 1 ) ]
     lines = line_segments.reshape( -1, 2 )
-    
-    
-    
-    
     lines_map_x2 = np.zeros((h, w)).astype(object)
     lines_map_y2 = np.zeros((h, w)).astype(object)
     xmask = ( keypt_map[ wherex_left ] != keypt_map[ wherex_right ] ).any( axis = 1 )
     lines_map_x2[ wherex_right[0][xmask], wherex_right[1][xmask] ] = list(zip( keypt_map[ wherex_left ][xmask], keypt_map[ wherex_right ][xmask] ))
     ymask = ( keypt_map[ wherey_up ] != keypt_map[ wherey_down ] ).any( axis = 1 )
     lines_map_y2[ wherey_down[0][ymask], wherey_down[1][ymask] ] = list(zip( keypt_map[ wherey_up ][ymask], keypt_map[ wherey_down ][ymask] ))
-    
-    
-    
-    
-    
-    
-    
-    
-    
     lines_map_x = lines_map_x2
     lines_map_y = lines_map_y2
     
@@ -308,26 +187,6 @@ def fill_edge_hole(edge_map):
     hole_y = convolve2d(edge_y, kernel_y_hole, mode = 'same', boundary = 'fill', fillvalue = 0) == 2
     edge_x = edge_x | hole_x
     edge_y = edge_y | hole_y
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     kernel_xy1_hole = np.array([[1, -1, 0], [1, -1, 0], [-1, 1, 0]])
     kernel_xy2_hole = np.array([[-1, 1, 0], [-1, 1, 0], [1, -1, 0]])
     kernel_yx1_hole = np.array([[1, 1, -1], [-1, -1, 1], [0, 0, 0]])
@@ -346,7 +205,6 @@ def fill_edge_hole(edge_map):
     hole_x4 = correlate(edge_y.astype(int), kernel_yx2_overlap, mode = 'constant') == 4
     edge_x = logical_minus( edge_x | hole_x1 | hole_x2 | hole_x3 | hole_x4, roll_edge(hole_y4, 1, 'x') | hole_y3)
     edge_y = logical_minus( edge_y | hole_y1 | hole_y2 | hole_y3 | hole_y4, roll_edge(hole_x4, 1, 'y') | hole_x3)
-    
     val_map, _ = get_valence_np(edge_map[..., 0], edge_map[..., 1])
     kernel_tt_x = np.array([[0, 1, 0], [0, 1, 0], [0, 0, 0]])
     kernel_tt_y = np.array([[0, 0, 0], [1, 1, 0], [0, 0, 0]])
