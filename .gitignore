@@ -1,1 +1,12 @@
 .env
+
+__pycache__
+
+data/**
+!data/.gitkeep
+
+tests/shared/data/**
+!tests/shared/data/.gitkeep
+
+tests/artifacts/**
+!tests/artifacts/.gitkeep
