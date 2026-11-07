@@ -1,3 +1,7 @@
+import contextlib
+import json
+import sys
+
 import cv2
 import numpy as np
 from PIL import Image
@@ -82,3 +86,11 @@ def infer(options):
     for box in boxes:
         coordinates.append(box.tolist())
     return {"boxes": coordinates}
+
+
+if __name__ == "__main__":
+    request = json.load(sys.stdin)
+    with contextlib.redirect_stdout(sys.stderr):
+        result = infer(request)
+    response = json.dumps(result, allow_nan=False)
+    print(response)

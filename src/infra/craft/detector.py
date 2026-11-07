@@ -31,9 +31,9 @@ class CraftDetector(DetectionModelGateway):
         weights_path = weights_path.resolve(strict=True)
         weights = str(weights_path)
 
-        worker_path = Path(__file__)
-        worker_path = worker_path.with_name("worker.py")
-        self.worker = str(worker_path)
+        runtime_path = Path(__file__)
+        runtime_path = runtime_path.with_name("runtime.py")
+        self.runtime = str(runtime_path)
 
         if refiner_weights is not None:
             refiner_path = Path(refiner_weights)
@@ -61,7 +61,7 @@ class CraftDetector(DetectionModelGateway):
             request["image"] = str(image_path)
             request_json = json.dumps(request)
 
-            command = [self.python, self.worker]
+            command = [self.python, self.runtime]
             process = subprocess.run(
                 command,
                 input=request_json,
