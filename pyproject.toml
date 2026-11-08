@@ -34,3 +34,10 @@ src = ["src", "tests"]
 line-length = 100
 target-version = "py313"
 
+
+[tool.setuptools.package-data]
+"infra.craft" = ["requirements.txt"]
+"infra.craft.vendor" = ["LICENSE"]
+
+"infra.deepsketch" = ["requirements.txt"]
+"infra.deepsketch.vendor" = ["LICENSE"]
