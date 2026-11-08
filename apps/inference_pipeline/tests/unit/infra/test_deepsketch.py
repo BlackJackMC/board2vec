@@ -26,7 +26,7 @@ def mock_input():
     draw.line([(125, 80), (155, 80)], fill="black", width=3)
     buffer = io.BytesIO()
     image.save(buffer, format="PNG")
-    board = Board("sketch_shapes", buffer.getvalue())
+    board = Board("sketch_shapes", buffer.getvalue(), ".png")
     boxes = [BoundingBox.from_xyxy(20, 20, 235, 155)]
     return board, boxes
 
@@ -38,7 +38,7 @@ def test_empty_regions_do_not_start_model(tmp_path, monkeypatch):
     def fail(*args, **kwargs):
         raise AssertionError("Empty input must not start inference")
     monkeypatch.setattr("infra.deepsketch.svg.subprocess.run", fail)
-    assert model.predict(Board("empty", b""), []) == []
+    assert model.predict(Board("empty", b"", ".png"), []) == []
 
 
 def test_rotated_region_maps_back_to_board():

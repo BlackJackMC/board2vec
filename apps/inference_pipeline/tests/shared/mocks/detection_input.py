@@ -12,5 +12,6 @@ def get_mock_detection_input(video_id: str, frame_id: str) -> Board:
     board = Board(
         id=f"{video_id}_{frame_id}",
         data=keyframe_path.read_bytes(),
+        extension=keyframe_path.suffix,
     )
     return board

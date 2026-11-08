@@ -21,7 +21,7 @@ def sample_board():
     image = Image.new("RGB", (400, 200), "white")
     buffer = io.BytesIO()
     image.save(buffer, format="PNG")
-    return Board(id="sample", data=buffer.getvalue())
+    return Board(id="sample", data=buffer.getvalue(), extension=".png")
 
 
 def test_empty_input_does_not_start_model(monkeypatch):
