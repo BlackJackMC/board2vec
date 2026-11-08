@@ -4,6 +4,7 @@ from xml.etree import ElementTree as ET
 from app.interfaces.classification_model import ClassificationModelGateway
 from app.interfaces.detection_model import DetectionModelGateway
 from app.interfaces.svg_model import SvgModelGateway
+from app.interfaces.rectify_board import BoardRectifierGateway # Weird name
 from domain.bounding_box import BoundingBox
 from domain.entities import Board
 from domain.region_type import RegionType
@@ -15,10 +16,13 @@ SVG_TAG = "{http://www.w3.org/2000/svg}svg"
 class VectorizeBoardUseCase:
     def __init__(
         self,
+        rectifier: BoardRectifierGateway,
         detector: DetectionModelGateway,
         classifier: ClassificationModelGateway,
         vectorizers: Mapping[RegionType, SvgModelGateway],
     ) -> None:
+        # Weird convention
+        self._rectifier = rectifier
         self._detector = detector
         self._classifier = classifier
         self._vectorizers = vectorizers
@@ -26,14 +30,21 @@ class VectorizeBoardUseCase:
     def execute(
         self,
         board: Board,
-        size: tuple[int, int],
+        polygon: BoundingBox,
     ) -> str:
-        boxes = self._detector.predict(board)
+        
+        board, size = self._rectifier.rectify(board=board, bounding_box=polygon)
+        
+        boxes = self._detector.predict(board=board)
+        
         if not boxes:
-            return _compose_board_svg(size, [])
+            return _compose_board_svg(size, []) # Wtf why helper function
 
         labels = self._classifier.predict(board, boxes)
         region_svgs = self._vectorize_regions(board, boxes, labels)
+        
+        # Still missing one step
+        
         return _compose_board_svg(size, region_svgs)
 
     def _vectorize_regions(

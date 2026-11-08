@@ -9,9 +9,3 @@ class Board:
 class Task:
     id: str
     board_id: str
-
-
-@dataclass
-class RectificationRequest:
-    image: bytes
-    polygon: list[list[float]]

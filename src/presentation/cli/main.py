@@ -1,12 +1,19 @@
 import argparse
 import json
-from collections.abc import Sequence
 from pathlib import Path
 
-from app.use_cases.rectify_board import RectifyBoardUseCase
+
+from infra.craft.detector import CraftDetector
+from infra.inksight.svg import InkSightModel
+from infra.deepsketch.svg import DeepSketchModel
+from infra.SigLIP2 import SigLIP2
+
+from app.interfaces.rectify_board import BoardRectifierGateway
+from domain.bounding_box import BoundingBox
+
 from app.use_cases.vectorize_board import VectorizeBoardUseCase
 from domain.entities import Board
-
+from domain.region_type import RegionType
 
 def create_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
@@ -26,7 +33,7 @@ def create_parser() -> argparse.ArgumentParser:
         help="Path to the polygon JSON file.",
     )
     parser.add_argument(
-        "--output-dir",
+        "--output",
         type=Path,
         required=True,
         help="New directory for output files.",
@@ -36,13 +43,9 @@ def create_parser() -> argparse.ArgumentParser:
 
 
 def main(
-    rectify_use_case: RectifyBoardUseCase,
     vectorize_use_case: VectorizeBoardUseCase,
-    argv: Sequence[str] | None = None,
+    args
 ) -> int:
-    parser = create_parser()
-    args = parser.parse_args(argv)
-
     try:
         # Read input data
         board = Board(
@@ -59,28 +62,12 @@ def main(
             else polygon_data
         )
 
-        if args.output_dir.exists():
-            raise FileExistsError(args.output_dir)
-
-        # Use case 1: rectify.
-        rectified_board, size = rectify_use_case.execute(
-            board=board,
-            polygon=polygon,
-        )
-
-        # Use case 2: detect, classify, vectorize, and compose SVG.
-        svg = vectorize_use_case.execute(
-            board=rectified_board,
-            size=size,
-        )
-
-        args.output_dir.mkdir(
+        args.output.mkdir(
             parents=True,
-            exist_ok=False,
+            exist_ok=True,
         )
 
-        rectified_path = args.output_dir / "rectified.png"
-        rectified_path.write_bytes(rectified_board.data)
+        svg = vectorize_use_case.execute(board=board, polygon=polygon)
 
         svg_path = args.output_dir / "board.svg"
         svg_path.write_text(svg, encoding="utf-8")
@@ -91,6 +78,45 @@ def main(
             message=f"Error: {error}\n",
         )
 
-    print(f"Rectified image saved to: {rectified_path}")
     print(f"SVG saved to: {svg_path}")
     return 0
+
+if __name__ == "__main__":
+    parser = create_parser()
+    args = parser.parse_args()
+
+    # Dummy class    
+    class TBA(BoardRectifierGateway):
+        def rectify(
+                self,
+                board: Board,
+                bounding_box: BoundingBox
+            ) -> tuple[Board, tuple[int, int]]:
+                return (Board(str(), bytes()), (0, 0))
+    
+    rectifier = TBA() # ???
+    detector = CraftDetector(
+        python=None, # TBA
+        weights=None, # TBA
+    )
+    classifier = SigLIP2()
+    vectorizer = {
+        RegionType.HANDWRITING: InkSightModel(
+            python=None, # TBA
+            model_path="" # TBA
+        ),
+        RegionType.SKETCH: DeepSketchModel(
+            python=None, # TBA
+            udf_weights=None, # TBA
+            ndc_weights=None, # TBA
+        )
+    }
+    
+    vectorize_use_case = VectorizeBoardUseCase(
+        rectifier=rectifier, 
+        detector=detector, 
+        classifier=classifier, 
+        vectorizers=vectorizer,
+    )
+    
+    main(vectorize_use_case=vectorize_use_case, args=args)
