@@ -3,8 +3,8 @@ import json
 from collections.abc import Sequence
 from pathlib import Path
 
-from app.interfaces.rectify_board import RectifyBoardUseCaseInterface
-from app.interfaces.vectorize_board import VectorizeBoardUseCaseInterface
+from app.use_cases.rectify_board import RectifyBoardUseCase
+from app.use_cases.vectorize_board import VectorizeBoardUseCase
 from domain.entities import Board
 
 
@@ -36,15 +36,15 @@ def create_parser() -> argparse.ArgumentParser:
 
 
 def main(
-    rectify_use_case: RectifyBoardUseCaseInterface,
-    vectorize_use_case: VectorizeBoardUseCaseInterface,
+    rectify_use_case: RectifyBoardUseCase,
+    vectorize_use_case: VectorizeBoardUseCase,
     argv: Sequence[str] | None = None,
 ) -> int:
     parser = create_parser()
     args = parser.parse_args(argv)
 
     try:
-        # Đọc dữ liệu đầu vào.
+        # Read input data
         board = Board(
             id=args.input.stem,
             data=args.input.read_bytes(),
@@ -59,26 +59,28 @@ def main(
             else polygon_data
         )
 
+        if args.output_dir.exists():
+            raise FileExistsError(args.output_dir)
+
+        # Use case 1: rectify.
+        rectified_board, size = rectify_use_case.execute(
+            board=board,
+            polygon=polygon,
+        )
+
+        # Use case 2: detect, classify, vectorize, and compose SVG.
+        svg = vectorize_use_case.execute(
+            board=rectified_board,
+            size=size,
+        )
+
         args.output_dir.mkdir(
             parents=True,
             exist_ok=False,
         )
 
-        # Use case 1: rectify và detect.
-        rectified_board, size, boxes = rectify_use_case.execute(
-            board=board,
-            polygon=polygon,
-        )
-
         rectified_path = args.output_dir / "rectified.png"
         rectified_path.write_bytes(rectified_board.data)
-
-        # Use case 2: classify và vectorize.
-        svg = vectorize_use_case.execute(
-            board=rectified_board,
-            size=size,
-            boxes=boxes,
-        )
 
         svg_path = args.output_dir / "board.svg"
         svg_path.write_text(svg, encoding="utf-8")
