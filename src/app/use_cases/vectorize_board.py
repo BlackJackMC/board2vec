@@ -1,5 +1,6 @@
 from collections.abc import Mapping, Sequence
 from xml.etree import ElementTree as ET
+from app.interfaces.vectorize_board import VectorizeBoardUseCaseInterface
 
 from app.interfaces.classification_model import ClassificationModelGateway
 from app.interfaces.svg_model import SvgModelGateway
@@ -11,7 +12,7 @@ from domain.region_type import RegionType
 SVG_TAG = "{http://www.w3.org/2000/svg}svg"
 
 
-class VectorizeBoardUseCase:
+class VectorizeBoardUseCase(VectorizeBoardUseCaseInterface):
     def __init__(
         self,
         classifier: ClassificationModelGateway,
