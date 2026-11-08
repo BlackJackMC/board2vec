@@ -1,8 +1,8 @@
 from collections.abc import Mapping, Sequence
 from xml.etree import ElementTree as ET
-from app.interfaces.vectorize_board import VectorizeBoardUseCaseInterface
 
 from app.interfaces.classification_model import ClassificationModelGateway
+from app.interfaces.detection_model import DetectionModelGateway
 from app.interfaces.svg_model import SvgModelGateway
 from domain.bounding_box import BoundingBox
 from domain.entities import Board
@@ -12,21 +12,23 @@ from domain.region_type import RegionType
 SVG_TAG = "{http://www.w3.org/2000/svg}svg"
 
 
-class VectorizeBoardUseCase(VectorizeBoardUseCaseInterface):
+class VectorizeBoardUseCase:
     def __init__(
         self,
+        detector: DetectionModelGateway,
         classifier: ClassificationModelGateway,
         vectorizers: Mapping[RegionType, SvgModelGateway],
     ) -> None:
+        self._detector = detector
         self._classifier = classifier
         self._vectorizers = vectorizers
 
     def execute(
-        self, 
-        board: Board, 
-        size: tuple[int, int], 
-        boxes: Sequence[BoundingBox]
+        self,
+        board: Board,
+        size: tuple[int, int],
     ) -> str:
+        boxes = self._detector.predict(board)
         if not boxes:
             return _compose_board_svg(size, [])
 
