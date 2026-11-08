@@ -1,16 +1,27 @@
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+
+
+from app.interfaces.detection_model import DetectionModelGateway
+from domain.bounding_box import BoundingBox
 from domain.entities import Board
 
 Rectifier = Callable[[bytes, list[list[float]]], tuple[bytes, tuple[int, int]]]
 
 class RectifyBoardUseCase:
-    def __init__(self, rectifier: Rectifier) -> None:
+    def __init__(
+        self, 
+        rectifier: Rectifier, 
+        detector: DetectionModelGateway
+    ) -> None:
         self._rectifier = rectifier
+        self._detector = detector
 
     def execute(
         self,
         board: Board,
         polygon: list[list[float]],
-    ) -> tuple[Board, tuple[int, int]]:
+    ) -> tuple[Board, tuple[int, int], Sequence[BoundingBox]]:
         rectified_png, size = self._rectifier(board.data, polygon)
-        return Board(id=board.id, data=rectified_png), size
+        rectified_board = Board(id=board.id, data=rectified_png)
+        boxes = self._detector.predict(rectified_board)
+        return rectified_board, size, boxes
