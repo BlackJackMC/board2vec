@@ -1,4 +1,4 @@
-# 069. Replace CLIP with SigLIP2
+# 009. Replace CLIP with SigLIP2
 
 **Date**: 7/11/2026
 **Status**: Drafted/Under review/**Accepted**

@@ -1,4 +1,4 @@
-# 009. Define the MVP Scope for Prototype Demo
+# 005. Define the MVP Scope for Prototype Demo
 
 **Date:** 29/10/2026
 
