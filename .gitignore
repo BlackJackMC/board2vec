@@ -15,3 +15,4 @@ tests/artifacts/**
 .venv-craft/
 .cache/
 .pytest_cache/
+.venv/
