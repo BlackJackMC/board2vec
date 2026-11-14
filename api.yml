@@ -1,0 +1,296 @@
+openapi: 3.2.0
+info:
+  title: Board2Vec API
+  version: 1.0.0-alpha
+  description: >-
+    Public API Gateway contract. This file documents the gateway-facing HTTP API;
+    service-to-service contracts are maintained separately.
+servers:
+  - url: https://{host}/api/v1
+    variables:
+      host:
+        default: api.example.com
+        description: API Gateway hostname.
+
+tags:
+  - name: Boards
+    description: Upload, inspect, and download processed board results.
+
+paths:
+  /:
+    get:
+      tags: [Boards]
+      operationId: getWelcome
+      summary: Get the API welcome message
+      responses:
+        '200':
+          description: Welcome message returned.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DefaultResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /boards:
+    post:
+      tags: [Boards]
+      operationId: createBoardUpload
+      summary: Request a presigned URL to upload a board image
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PresignRequest'
+      responses:
+        '201':
+          description: Presigned upload URL created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PresignResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /boards/{boardId}:
+    get:
+      tags: [Boards]
+      operationId: getBoardStatus
+      summary: Fetch board processing status
+      parameters:
+        - $ref: '#/components/parameters/BoardId'
+      responses:
+        '200':
+          description: Board status returned.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BoardStatusResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /boards/{boardId}/download:
+    post:
+      tags: [Boards]
+      operationId: createBoardDownload
+      summary: Request a presigned URL to download a board result
+      parameters:
+        - $ref: '#/components/parameters/BoardId'
+      responses:
+        '201':
+          description: Presigned download URL created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DownloadResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/BoardNotReady'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+components:
+  schemas:
+    DefaultResponse:
+      type: object
+      additionalProperties: false
+      required: [message]
+      properties:
+        message:
+          type: string
+          format: string
+          minLength: 1
+          maxLength: 200
+          example: Welcome to Board2Vec!
+
+    PresignRequest:
+      type: object
+      additionalProperties: false
+      required: [filename, content_type, size_bytes]
+      properties:
+        filename:
+          type: string
+          format: string
+          minLength: 1
+          maxLength: 255
+          description: Original name of the image file; 255 characters is this API contract limit.
+          example: image.jpg
+        content_type:
+          type: string
+          format: media-type
+          minLength: 1
+          maxLength: 127
+          description: IANA media type; 127 characters is this API contract limit for the complete value.
+          example: image/jpeg
+        size_bytes:
+          type: integer
+          format: int64
+          minimum: 1
+          description: File size in bytes. A maximum is not specified in the supplied project contract.
+          example: 20000
+
+    PresignResponse:
+      type: object
+      additionalProperties: false
+      required: [image_id, upload_url, expires_in]
+      properties:
+        image_id:
+          type: string
+          format: uuid
+          minLength: 36
+          maxLength: 36
+          example: 6767a111-3636-4a4e-8c18-000000000001
+        upload_url:
+          type: string
+          format: uri
+          minLength: 1
+          maxLength: 2048
+          example: https://cdn.example.com/bucket/uploads/object
+        expires_in:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 604800
+          description: Presigned URL lifetime in seconds; upper bound assumes AWS S3 Signature Version 4 presigning.
+          example: 300
+
+    BoardStatusResponse:
+      type: object
+      additionalProperties: false
+      required: [result_url, status]
+      properties:
+        result_url:
+          type: [string, 'null']
+          format: uri
+          minLength: 1
+          maxLength: 2048
+          description: Present in every response; null until a result URL is available.
+        status:
+          type: string
+          format: string
+          enum: [pending, processing, completed]
+          description: Current processing status. The supplied contract does not define a failure state.
+          default: pending
+
+    ProblemDetails:
+      type: object
+      additionalProperties: false
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+          format: uri
+          maxLength: 2048
+          default: about:blank
+        title:
+          type: string
+          format: string
+          minLength: 1
+          maxLength: 200
+        status:
+          type: integer
+          format: int32
+          minimum: 400
+          maximum: 599
+        detail:
+          type: string
+          format: string
+          minLength: 1
+          maxLength: 2000
+          description: Optional human-readable explanation of this error.
+        instance:
+          type: string
+          format: uri-reference
+          minLength: 1
+          maxLength: 2048
+          description: Optional URI reference identifying this specific error occurrence.
+
+    DownloadResponse:
+      type: object
+      additionalProperties: false
+      required: [download_url, expires_in]
+      properties:
+        download_url:
+          type: string
+          format: uri
+          minLength: 1
+          maxLength: 2048
+          example: https://cdn.example.com/bucket/downloads/object
+        expires_in:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 604800
+          description: Presigned URL lifetime in seconds; upper bound assumes AWS S3 Signature Version 4 presigning.
+          example: 300
+
+  parameters:
+    BoardId:
+      name: boardId
+      in: path
+      required: true
+      description: UUID of the board.
+      schema:
+        type: string
+        format: uuid
+        minLength: 36
+        maxLength: 36
+
+  responses:
+    BadRequest:
+      description: Request is malformed or contains invalid field values.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+    NotFound:
+      description: The requested board does not exist.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+    PayloadTooLarge:
+      description: Uploaded file exceeds the configured service limit.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+    UnsupportedMediaType:
+      description: Uploaded file media type is not supported.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+    BoardNotReady:
+      description: Board processing has not completed, so no result is available to download.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+    InternalServerError:
+      description: Unexpected server error while handling the request.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+
+
+
+
+
