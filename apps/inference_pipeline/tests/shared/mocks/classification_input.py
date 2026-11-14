@@ -17,6 +17,7 @@ def get_mock_classification_input(
     board = Board(
         id=f"{video_id}_{frame_id}",
         data=keyframe_path.read_bytes(),
+        extension=keyframe_path.suffix,
     )
 
     with aabb_path.open("r", encoding="utf-8") as f:

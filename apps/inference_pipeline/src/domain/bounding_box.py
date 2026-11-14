@@ -20,7 +20,16 @@ class BoundingBox:
                 "BoundingBox corners must form a strictly convex quadrilateral."
             )
 
-        self.corners: tuple[Point, Point, Point, Point] = pts
+        self.corners: tuple[Point, Point, Point, Point] = self._xyxy_sort(pts)
+
+    @staticmethod
+    def _xyxy_sort(pts: tuple[Point, Point, Point, Point]) -> tuple[Point, Point, Point, Point]:
+        tl = min(pts, key=lambda p: p[0] + p[1])
+        tr = min(pts, key=lambda p: p[1] - p[0])
+        bl = max(pts, key=lambda p: p[1] - p[0])
+        br = max(pts, key=lambda p: p[0] + p[1])
+        
+        return (tl, tr, br, bl)
 
     @staticmethod
     def _is_convex(pts: tuple[Point, Point, Point, Point]) -> bool:

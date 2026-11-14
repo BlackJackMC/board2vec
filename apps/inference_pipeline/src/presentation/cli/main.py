@@ -7,11 +7,10 @@ from infra.craft.detector import CraftDetector
 from infra.inksight.svg import InkSightModel
 from infra.deepsketch.svg import DeepSketchModel
 from infra.SigLIP2 import SigLIP2
-
-from app.interfaces.rectify_board import BoardRectifierGateway
-from domain.bounding_box import BoundingBox
+from infra.openCV_rectifier import OpenCVRectifier
 
 from app.use_cases.vectorize_board import VectorizeBoardUseCase
+from domain.bounding_box import BoundingBox
 from domain.entities import Board
 from domain.region_type import RegionType
 
@@ -51,15 +50,22 @@ def main(
         board = Board(
             id=args.input.stem,
             data=args.input.read_bytes(),
+            extension=args.input.suffix,
         )
 
         polygon_data = json.loads(
             args.polygon.read_text(encoding="utf-8"),
         )
-        polygon = (
-            polygon_data["polygon"]
+        raw_points = (
+            polygon_data.get("board_obb") or polygon_data["polygon"]
             if isinstance(polygon_data, dict)
             else polygon_data
+        )
+        polygon = BoundingBox(
+            [
+                (point["x"], point["y"]) if isinstance(point, dict) else (point[0], point[1])
+                for point in raw_points
+            ]
         )
 
         args.output.mkdir(
@@ -69,7 +75,7 @@ def main(
 
         svg = vectorize_use_case.execute(board=board, polygon=polygon)
 
-        svg_path = args.output_dir / "board.svg"
+        svg_path = args.output / f"{args.input.stem}.svg"
         svg_path.write_text(svg, encoding="utf-8")
 
     except (OSError, ValueError, KeyError, TypeError, RuntimeError) as error:
@@ -85,16 +91,7 @@ if __name__ == "__main__":
     parser = create_parser()
     args = parser.parse_args()
 
-    # Dummy class    
-    class TBA(BoardRectifierGateway):
-        def rectify(
-                self,
-                board: Board,
-                bounding_box: BoundingBox
-            ) -> tuple[Board, tuple[int, int]]:
-                return (Board(str(), bytes()), (0, 0))
-    
-    rectifier = TBA() # ???
+    rectifier = OpenCVRectifier()
     detector = CraftDetector(
         python=None, # TBA
         weights=None, # TBA
