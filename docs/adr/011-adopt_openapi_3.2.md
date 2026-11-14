@@ -1,6 +1,6 @@
 # 011. Adopt OpenAPI 3.2 for service contracts
 
-**Date**: 14/11/2026  
+**Date**: 15/11/2026  
 **Status**: **Drafted**/Under review/Accepted
 
 ## Context
