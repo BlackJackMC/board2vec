@@ -33,4 +33,4 @@ The API Gateway needs a database to store and manage board information, upload m
 
 - MongoDB, Inc. *MongoDB Manual: Schema Validation*. [https://www.mongodb.com/docs/manual/core/schema-validation/](https://www.mongodb.com/docs/manual/core/schema-validation/)
 - MongoDB, Inc. *Migrate to PyMongo Async*. [https://www.mongodb.com/docs/languages/python/pymongo-driver/current/reference/migration/](https://www.mongodb.com/docs/languages/python/pymongo-driver/current/reference/migration/)
-- MongoDB setup reference. `b2v-annotator`
+- MongoDB setup reference `b2v-annotator`.  [https://github.com/BlackJackMC/b2v-annotator](https://github.com/BlackJackMC/b2v-annotator)
