@@ -1,28 +1,23 @@
-# 011. Adopt OpenAPI 3.2 for service contracts
+# 011. Adopt OpenAPI 3.2 for API gateway
 
 **Date**: 15/11/2026  
 **Status**: **Drafted**/Under review/Accepted
 
 ## Context
 
-- The API Gateway contract was written as OpenAPI 3.0.3, while the service-contract work in issue #52 requires OpenAPI 3.2.
-- The microservice architecture needs machine-readable HTTP contracts so services can be developed and reviewed independently.
-- Issue #52 requires explicit types, required/optional fields, string formats, applicable bounds, and success/client-error/server-error responses.
-- Contract changes become costly after acceptance, so the specification and its validation tools must be agreed before the contracts are treated as stable.
+The API Gateway currently uses OpenAPI v3.0, but we are using OpenAPI v3.2.
 
 ## Decision
 
-- Use the OpenAPI 3.2 specification for HTTP API contracts in this repository. The API Gateway contract at `docs/design/api.yml` declares `openapi: 3.2.0`.
-- Keep each contract explicit about request/response schemas, required and optional fields, string formats, applicable limits, and HTTP responses.
-- Validate contracts with tooling that supports OpenAPI 3.2. The current Gateway contract was validated with `openapi-spec-validator --schema 3.2`.
-- Treat this ADR as the decision about the contract format only. Database selection, object storage, and Gateway-to-inference communication are separate architecture decisions and must be recorded separately when approved.
+- Use OpenAPI 3.2 for service HTTP contracts.
+- Define fields, validation rules, and status codes explicitly in `api.yml`.
+- Keep database and service communication decisions in separate ADRs.
 
 ## Trade-offs
 
-- A shared, machine-readable format makes service interfaces easier to review and validate.
-- All contract validators and generators used by the team must support OpenAPI 3.2; older tools may reject the version or interpret schema features differently.
-- Explicit schemas and compatibility review add work when changing API fields, but reduce ambiguity for service owners and clients.
-- This decision does not approve the Gateway's business flow or service-to-service protocol; those remain subject to the relevant architecture decisions.
+- Makes API contracts easier to read, review, and validate.
+- Requires compatible tools, as older validators may not support OpenAPI 3.2.
+- Detailed schemas take more effort to maintain but reduce misunderstandings.
 
 ## References
 
