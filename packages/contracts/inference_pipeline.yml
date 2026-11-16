@@ -1,0 +1,54 @@
+asyncapi: 3.1.0
+info:
+  title: Inference pipeline service
+  version: 1.0.0
+channels:
+  boardUploadedChannel:
+    address: "board.uploaded"
+    description: Topic where new boards are published
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: board_events_exchange
+          type: topic
+          durable: true
+          autoDelete: false
+        bindingVersion: 0.2.0
+    messages:
+      boardUploadedEvent:
+        $ref: "#/components/messages/BoardUploadedEvent"
+operations:
+  processBoard:
+    action: receive
+    channel:
+      $ref: "#/channels/boardUploadedChannel"
+    bindings:
+      amqp:
+        ack: true
+        bindingVersion: 0.2.0
+components:
+  messages:
+    BoardUploadedEvent:
+      bindings:
+        amqp:
+          deliveryMode: 2
+          bindingVersion: 0.2.0
+      headers:
+        type: object
+        additionalProperties: false
+        required: [trace-id, event-type]
+        properties:
+          trace-id:
+            type: string
+            format: uuid
+          event-type:
+            type: string
+            const: Board.Uploaded
+      payload:
+        type: object
+        required: [boardId]
+        properties:
+          boardId:
+            type: string
+            format: uuid
