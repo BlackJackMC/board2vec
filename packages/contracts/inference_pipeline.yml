@@ -18,11 +18,34 @@ channels:
     messages:
       boardUploadedEvent:
         $ref: "#/components/messages/BoardUploadedEvent"
+  taskCreatedChannel:
+    address: "task.created"
+    description: Topic where new tasks are published
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: task_events_exchange
+          type: topic
+          durable: true
+          autoDelete: false
+        bindingVersion: 0.2.0
+    messages:
+      taskCreatedEvent:
+        $ref: "#/components/messages/TaskCreatedEvent"
 operations:
   processBoard:
     action: receive
     channel:
       $ref: "#/channels/boardUploadedChannel"
+    bindings:
+      amqp:
+        ack: true
+        bindingVersion: 0.2.0
+  createTask:
+    action: send
+    channel:
+      $ref: "#/channels/taskCreatedChannel"
     bindings:
       amqp:
         ack: true
@@ -45,6 +68,29 @@ components:
           event-type:
             type: string
             const: Board.Uploaded
+      payload:
+        type: object
+        required: [boardId]
+        properties:
+          boardId:
+            type: string
+            format: uuid
+    TaskCreatedEvent:
+      bindings:
+        amqp:
+          deliveryMode: 2
+          bindingVersion: 0.2.0
+      headers:
+        type: object
+        additionalProperties: false
+        required: [trace-id, event-type]
+        properties:
+          trace-id:
+            type: string
+            format: uuid
+          event-type:
+            type: string
+            const: Task.Created
       payload:
         type: object
         required: [boardId]
