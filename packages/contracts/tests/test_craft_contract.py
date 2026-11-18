@@ -1,106 +1,69 @@
-"""Tests for the CRAFT OpenAPI contract"""
-
+import re
 from pathlib import Path
-
 import pytest
-import yaml
-from jsonschema import Draft202012Validator, FormatChecker
 
+CONTRACT_PATH = Path(__file__).resolve().parents[1] / "craft.proto"
 
-SPEC_PATH = Path(__file__).resolve().parents[1] / "craft.openapi.yaml"
-SPEC = yaml.safe_load(SPEC_PATH.read_text(encoding="utf-8"))
+@pytest.fixture(scope="module")
+def proto_content() -> str:
+    if not CONTRACT_PATH.exists():
+        pytest.fail(f"Contract file not found at: {CONTRACT_PATH}")
+    return CONTRACT_PATH.read_text(encoding="utf-8")
 
-
-def validator_for(schema_name):
-    return Draft202012Validator(
-        {
-            "$ref": f"#/components/schemas/{schema_name}",
-            "components": SPEC["components"],
-        },
-        format_checker=FormatChecker(),
+def _extract_block(block_type: str, block_name: str, content: str) -> str:
+    pattern = (
+        rf"{block_type}\s+"
+        rf"{block_name}\s*"
+        r"\{([^}]+)\}"
     )
+    match = re.search(pattern, content)
+    assert match is not None, f"{block_type.capitalize()} '{block_name}' is missing."
+    return match.group(1)
 
-
-def test_contract_structure():
-    assert SPEC["openapi"] == "3.2.0"
-
-    endpoint = SPEC["paths"]["/detections"]["post"]
-
-    assert endpoint["requestBody"]["content"]["application/json"]["schema"]["$ref"] == (
-        "#/components/schemas/DetectionRequest"
+def _assert_field_exists(body: str, field_rule_and_type: str, field_name: str, tag: int) -> None:
+    pattern = (
+        rf"{field_rule_and_type}\s+"
+        rf"{field_name}\s*=\s*{tag}\s*;"
     )
-    assert {"200", "404", "422", "500"} <= set(endpoint["responses"])
+    error_msg = f"Expected field '{field_rule_and_type} {field_name} = {tag};' not found."
+
+    assert re.search(pattern, body) is not None, error_msg
+
+def test_proto_header_is_valid(proto_content: str) -> None:
+    assert 'syntax = "proto3";' in proto_content
+    assert "package board2vec.craft.v1;" in proto_content
+    assert "python_package" not in proto_content
 
 
-@pytest.mark.parametrize(
-    "payload",
-    [
-        {"image_id": "frame_001"},
-        {"image_url": "https://cdn.example.com/frames/frame_001.png"},
-    ],
-)
-def test_valid_requests(payload):
-    validator_for("DetectionRequest").validate(payload)
-
-
-@pytest.mark.parametrize(
-    "payload",
-    [
-        {},
-        {"image_id": ""},
-        {
-            "image_id": "frame_001",
-            "image_url": "https://cdn.example.com/a.png",
-        },
-        {"image_base64": "abc"},
-        {"image_url": "http://cdn.example.com/a.png"},
-        {"image_url": "file:///tmp/a.png"},
-        {"image_url": 123},
-        {"image_id": "frame_001", "extra": "not-allowed"},
-    ],
-)
-def test_invalid_requests(payload):
-    assert not validator_for("DetectionRequest").is_valid(payload)
-
-
-@pytest.mark.parametrize(
-    "payload",
-    [
-        {"boxes": []},
-        {
-            "boxes": [
-                [[100, 120], [420, 120], [420, 170], [100, 170]]
-            ]
-        },
-    ],
-)
-def test_valid_responses(payload):
-    validator_for("DetectionResponse").validate(payload)
-
-
-@pytest.mark.parametrize(
-    "payload",
-    [
-        {},
-        {"boxes": [[[0, 0], [1, 0], [1, 1]]]},
-        {"boxes": [[[0, 0], [1, 0], [1, 1], [0]]]},
-        {"boxes": [[[0, 0], [1, 0], [1, 1], ["x", 1]]]},
-        {"boxes": [], "extra": "not-allowed"},
-    ],
-)
-def test_invalid_responses(payload):
-    assert not validator_for("DetectionResponse").is_valid(payload)
-
-
-def test_documented_examples_match_schemas():
-    operation = SPEC["paths"]["/detections"]["post"]
-
-    request_examples = operation["requestBody"]["content"]["application/json"]["examples"]
-
-    for example in request_examples.values():
-        validator_for("DetectionRequest").validate(example["value"])
-
-    response_example = (
-        operation["responses"]["200"]["content"]["application/json"]["example"]
+def test_service_exposes_detect_rpc(proto_content: str) -> None:
+    service_body = _extract_block("service", "CraftDetectionService", proto_content)
+    rpc_pattern = (
+        r"rpc\s+Detect\s*"
+        r"\(\s*DetectRequest\s*\)\s*"
+        r"returns\s*"
+        r"\(\s*DetectResponse\s*\)\s*;"
     )
-    validator_for("DetectionResponse").validate(response_example)
+    assert re.search(rpc_pattern, service_body) is not None
+
+
+@pytest.mark.parametrize("forbidden_term", ["image_url", "base64", "bytes"])
+def test_detect_request_rejects_unsafe_or_encoded_payloads(proto_content: str, forbidden_term: str) -> None:
+    request_body = _extract_block("message", "DetectRequest", proto_content)
+    assert forbidden_term not in request_body.lower()
+
+def test_detect_request_requires_image_id(proto_content: str) -> None:
+    request_body = _extract_block("message", "DetectRequest", proto_content)
+    _assert_field_exists(request_body, "string", "image_id", tag=1)
+
+def test_detect_response_schema(proto_content: str) -> None:
+    response_body = _extract_block("message", "DetectResponse", proto_content)
+    _assert_field_exists(response_body, r"repeated\s+BoundingBox", "boxes", tag=1)
+
+def test_bounding_box_schema(proto_content: str) -> None:
+    box_body = _extract_block("message", "BoundingBox", proto_content)
+    _assert_field_exists(box_body, r"repeated\s+Point", "corners", tag=1)
+
+def test_point_schema(proto_content: str) -> None:
+    point_body = _extract_block("message", "Point", proto_content)
+    _assert_field_exists(point_body, "double", "x", tag=1)
+    _assert_field_exists(point_body, "double", "y", tag=2)
