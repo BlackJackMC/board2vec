@@ -8,7 +8,7 @@ from pymongo.asynchronous.database import AsyncDatabase
 
 from .models import DOCUMENT_MODELS
 
-DEFAULT_DB_URL = "mongodb://localhost:27017"
+DEFAULT_DB_URL = "mongodb://board2vec_user:board2vec_password@localhost:27017/board2vec?authSource=board2vec"
 DEFAULT_DB_NAME = "board2vec"
 
 
