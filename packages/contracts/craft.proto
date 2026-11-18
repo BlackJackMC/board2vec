@@ -1,0 +1,23 @@
+syntax = "proto3";
+package board2vec.craft.v1;
+
+service CraftDetectionService {
+  rpc Detect (DetectRequest) returns (DetectResponse);
+}
+
+message DetectRequest {
+  string image_id = 1;
+}
+
+message DetectResponse {
+  repeated BoundingBox boxes = 1;
+}
+
+message BoundingBox {
+  repeated Point corners = 1;
+}
+
+message Point {
+  double x = 1;
+  double y = 2;
+}
