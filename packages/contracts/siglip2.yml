@@ -1,0 +1,156 @@
+info:
+  title: SigLIP2 service
+  version: 1.0.0-alpha
+protocol: grpc
+contract: siglip2.proto
+package: board2vec.siglip2.v1
+service: SigLIP2Service
+operations:
+  classifyRegions:
+    method: ClassifyRegions
+    type: unary
+    request:
+      $ref: '#/components/schemas/ClassifyRegionsRequest'
+    response:
+      $ref: '#/components/schemas/ClassifyRegionsResponse'
+    statuses:
+      OK: All regions were classified.
+      INVALID_ARGUMENT: Missing or invalid image, format, dimensions, region ID or AABB.
+      RESOURCE_EXHAUSTED: Image or batch exceeds limits, or processing capacity is exhausted.
+      DEADLINE_EXCEEDED: The RPC deadline expired.
+      CANCELLED: The caller cancelled the RPC.
+      UNAVAILABLE: The service or model is temporarily unavailable.
+      INTERNAL: Unexpected inference failure or inconsistent output.
+components:
+  schemas:
+    RegionId:
+      type: string
+      format: string
+      minLength: 1
+      maxLength: 64
+      pattern: ^[A-Za-z0-9_-]+$
+    AABB:
+      type: object
+      additionalProperties: false
+      required:
+      - x
+      - y
+      - w
+      - h
+      properties:
+        x:
+          type: number
+          format: double
+          minimum: -4096
+          maximum: 4096
+        y:
+          type: number
+          format: double
+          minimum: -4096
+          maximum: 4096
+        w:
+          type: number
+          format: double
+          exclusiveMinimum: 0
+          maximum: 4096
+        h:
+          type: number
+          format: double
+          exclusiveMinimum: 0
+          maximum: 4096
+    Region:
+      type: object
+      additionalProperties: false
+      required:
+      - region_id
+      - box
+      properties:
+        region_id:
+          $ref: '#/components/schemas/RegionId'
+        box:
+          $ref: '#/components/schemas/AABB'
+    ClassScores:
+      type: object
+      additionalProperties: false
+      required:
+      - handwriting
+      - sketch
+      properties:
+        handwriting:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+        sketch:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+    RegionClassification:
+      type: object
+      additionalProperties: false
+      required:
+      - region_id
+      - label
+      - scores
+      properties:
+        region_id:
+          $ref: '#/components/schemas/RegionId'
+        label:
+          type: string
+          format: string
+          minLength: 18
+          maxLength: 23
+          enum:
+          - REGION_TYPE_HANDWRITING
+          - REGION_TYPE_SKETCH
+        scores:
+          $ref: '#/components/schemas/ClassScores'
+    BoardImage:
+      type: object
+      additionalProperties: false
+      required:
+      - format
+      - data
+      properties:
+        format:
+          type: string
+          format: string
+          minLength: 16
+          maxLength: 17
+          enum:
+          - IMAGE_FORMAT_PNG
+          - IMAGE_FORMAT_JPEG
+        data:
+          type: string
+          format: byte
+          minLength: 4
+          maxLength: 11184812
+          pattern: ^[A-Za-z0-9+/]+={0,2}$
+    ClassifyRegionsRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - image
+      - regions
+      properties:
+        image:
+          $ref: '#/components/schemas/BoardImage'
+        regions:
+          type: array
+          minItems: 1
+          maxItems: 64
+          items:
+            $ref: '#/components/schemas/Region'
+    ClassifyRegionsResponse:
+      type: object
+      additionalProperties: false
+      required:
+      - results
+      properties:
+        results:
+          type: array
+          minItems: 1
+          maxItems: 64
+          items:
+            $ref: '#/components/schemas/RegionClassification'
