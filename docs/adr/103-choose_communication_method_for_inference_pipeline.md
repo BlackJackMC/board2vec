@@ -15,7 +15,7 @@ We are considering **4 solutions** for this oversimplied flow: API Gateway initi
 The solution is sorted ascending by speed and descending by architecture overhead. The system architecture of `pipeline_inference` is currently showing the 3rd solution.
 
 ## Decision
-To Be Added
+We have decided to let each service decide its own method. For inference pipeline service, we will use asynchronous input and the output will depend on other services.
 
 ## Trade-offs
-To Be Added
+Fully asynchronous communications will add significant architecture overhead that we do not have the resources to deal with. Therefore, we are sacrificing some runtime performance for development speed.
