@@ -2,20 +2,28 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from openapi_spec_validator import OpenAPIV32SpecValidator
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
-CONTRACT_PATH = REPOSITORY_ROOT / "packages" / "contracts" / "inksight.openapi.yml"
-
-HTTP_METHODS = {"get", "post", "put", "patch", "delete"}
+CONTRACT_PATH = REPOSITORY_ROOT / "packages" / "contracts" / "inksight.asyncapi.yml"
 
 ALLOWED_FORMATS = {
+    "date-time",
     "double",
-    "int32",
+    "error-code",
+    "event-type",
     "plain-text",
+    "semver",
     "svg",
-    "uri-reference",
     "uuid",
+}
+
+EXPECTED_ERROR_CODES = {
+    "IMAGE_NOT_FOUND",
+    "INVALID_REGION",
+    "UNPROCESSABLE_IMAGE",
+    "DEPENDENCY_UNAVAILABLE",
+    "INFERENCE_TIMEOUT",
+    "INTERNAL_ERROR",
 }
 
 
@@ -37,48 +45,55 @@ def walk(value: Any):
             yield from walk(child)
 
 
-def iter_operations(contract: dict[str, Any]):
-    for path_item in contract["paths"].values():
-        for method, operation in path_item.items():
-            if method in HTTP_METHODS:
-                yield operation
-
-
-def test_contract_declares_openapi_32():
+def test_contract_declares_asyncapi_31():
     contract = load_contract()
 
-    assert contract["openapi"] == "3.2.0"
+    assert contract["asyncapi"] == "3.1.0"
+    assert "openapi" not in contract
+    assert "paths" not in contract
 
 
-def test_contract_is_valid_openapi_32():
-    contract = load_contract()
+def test_vectorization_channels_are_declared():
+    channels = load_contract()["channels"]
+    expected_addresses = {
+        "vectorizationRequested": "inksight.vectorization.requested",
+        "vectorizationCompleted": "inksight.vectorization.completed",
+        "vectorizationFailed": "inksight.vectorization.failed",
+    }
 
-    OpenAPIV32SpecValidator(contract).validate()
+    assert set(channels) == set(expected_addresses)
 
-
-def test_vectorization_operation_is_declared():
-    contract = load_contract()
-
-    operation = contract["paths"]["/vectorizations"]["post"]
-
-    assert operation["operationId"] == "vectorizeHandwriting"
-    assert operation["requestBody"]["required"] is True
-
-
-def test_every_operation_has_success_client_and_server_responses():
-    operations = list(iter_operations(load_contract()))
-
-    assert operations
-
-    for operation in operations:
-        response_codes = operation["responses"]
-
-        assert any(code.startswith("2") for code in response_codes)
-        assert any(code.startswith("4") for code in response_codes)
-        assert any(code.startswith("5") for code in response_codes)
+    for channel_name, address in expected_addresses.items():
+        assert channels[channel_name]["address"] == address
 
 
-def test_all_local_component_references_resolve():
+def test_inksight_receives_requests_and_sends_outcomes():
+    operations = load_contract()["operations"]
+    expected_operations = {
+        "consumeVectorizationRequest": (
+            "receive",
+            "#/channels/vectorizationRequested",
+        ),
+        "publishVectorizationCompleted": (
+            "send",
+            "#/channels/vectorizationCompleted",
+        ),
+        "publishVectorizationFailed": (
+            "send",
+            "#/channels/vectorizationFailed",
+        ),
+    }
+
+    assert set(operations) == set(expected_operations)
+
+    for operation_name, (action, channel_ref) in expected_operations.items():
+        operation = operations[operation_name]
+
+        assert operation["action"] == action
+        assert operation["channel"]["$ref"] == channel_ref
+
+
+def test_all_local_references_resolve():
     contract = load_contract()
 
     for node in walk(contract):
@@ -87,18 +102,54 @@ def test_all_local_component_references_resolve():
         if reference is None:
             continue
 
-        assert reference.startswith("#/components/")
+        assert reference.startswith("#/")
 
         target = contract
         for segment in reference[2:].split("/"):
+            segment = segment.replace("~1", "/").replace("~0", "~")
             target = target[segment]
 
         assert target is not None
 
 
+def test_messages_use_json_and_correlation_id():
+    messages = load_contract()["components"]["messages"]
+
+    assert set(messages) == {
+        "VectorizationRequested",
+        "VectorizationCompleted",
+        "VectorizationFailed",
+    }
+
+    for message in messages.values():
+        assert message["contentType"] == "application/json"
+        assert message["correlationId"]["location"] == ("$message.header#/correlation-id")
+
+        amqp = message["bindings"]["amqp"]
+        assert amqp["bindingVersion"] == "0.3.0"
+        assert isinstance(amqp["messageType"], str)
+
+
+def test_amqp_bindings_are_current_and_messages_are_persistent():
+    contract = load_contract()
+
+    for node in walk(contract):
+        binding_version = node.get("bindingVersion")
+
+        if binding_version is not None:
+            assert binding_version == "0.3.0"
+
+    operations = contract["operations"]
+
+    for operation in operations.values():
+        assert operation["bindings"]["amqp"]["deliveryMode"] == 2
+
+    assert operations["consumeVectorizationRequest"]["bindings"]["amqp"]["ack"] is True
+
+
 def test_request_uses_image_id_and_never_embeds_image_data():
     schemas = load_contract()["components"]["schemas"]
-    request = schemas["VectorizationRequest"]
+    request = schemas["VectorizationRequestedPayload"]
 
     assert "image_id" in request["required"]
     assert request["properties"]["image_id"]["format"] == "uuid"
@@ -134,14 +185,41 @@ def test_regions_have_exactly_four_ordered_corners():
     assert "bottom-left" in description
 
 
-def test_request_and_response_batch_limits_match():
+def test_request_and_completed_event_batch_limits_match():
     schemas = load_contract()["components"]["schemas"]
-
-    regions = schemas["VectorizationRequest"]["properties"]["regions"]
-    results = schemas["VectorizationResponse"]["properties"]["results"]
+    regions = schemas["VectorizationRequestedPayload"]["properties"]["regions"]
+    results = schemas["VectorizationCompletedPayload"]["properties"]["results"]
 
     assert regions["minItems"] == results["minItems"] == 1
     assert regions["maxItems"] == results["maxItems"] == 64
+
+
+def test_event_headers_are_strict_and_correlatable():
+    schemas = load_contract()["components"]["schemas"]
+    header_names = {
+        "VectorizationRequestedHeaders",
+        "VectorizationCompletedHeaders",
+        "VectorizationFailedHeaders",
+    }
+    expected_required = {
+        "message-id",
+        "correlation-id",
+        "trace-id",
+        "event-type",
+        "schema-version",
+        "occurred-at",
+    }
+
+    for header_name in header_names:
+        headers = schemas[header_name]
+
+        assert headers["additionalProperties"] is False
+        assert set(headers["required"]) == expected_required
+        assert set(headers["properties"]) == expected_required
+        assert headers["properties"]["message-id"]["format"] == "uuid"
+        assert headers["properties"]["correlation-id"]["format"] == "uuid"
+        assert headers["properties"]["trace-id"]["format"] == "uuid"
+        assert headers["properties"]["occurred-at"]["format"] == "date-time"
 
 
 def test_every_object_schema_is_closed_and_explicit():
@@ -214,24 +292,50 @@ def test_arrays_and_numbers_declare_applicable_boundaries():
                 assert "image" in description, "A dynamic numeric maximum must be explained"
 
 
-def test_error_responses_use_problem_details():
-    contract = load_contract()
-    responses = contract["components"]["responses"]
-
-    for response_name, response in responses.items():
-        content = response.get("content", {})
-
-        assert "application/problem+json" in content, response_name
-
-        schema = content["application/problem+json"]["schema"]
-
-        assert schema["$ref"] == "#/components/schemas/ProblemDetails"
-
-
-def test_svg_schema_has_explicit_format_and_media_type():
+def test_completed_event_returns_svg_results():
     schemas = load_contract()["components"]["schemas"]
-    svg = schemas["VectorizationResult"]["properties"]["svg"]
+    completed = schemas["VectorizationCompletedPayload"]
+    result = schemas["VectorizationResult"]
+
+    assert {"image_id", "results", "completed_at"} <= set(completed["required"])
+
+    svg = result["properties"]["svg"]
 
     assert svg["type"] == "string"
     assert svg["format"] == "svg"
     assert svg["contentMediaType"] == "image/svg+xml"
+
+
+def test_failed_event_has_structured_retry_information():
+    schemas = load_contract()["components"]["schemas"]
+    failed = schemas["VectorizationFailedPayload"]
+
+    assert {
+        "image_id",
+        "error_code",
+        "error_message",
+        "retryable",
+        "failed_at",
+    } <= set(failed["required"])
+
+    error_codes = set(failed["properties"]["error_code"]["enum"])
+
+    assert "INVALID_REQUEST" not in error_codes
+    assert error_codes == EXPECTED_ERROR_CODES
+    assert failed["properties"]["retryable"]["type"] == "boolean"
+
+    failed_regions = failed["properties"]["failed_region_ids"]
+
+    assert "failed_region_ids" not in failed["required"]
+    assert failed_regions["description"].startswith("Optional ")
+
+
+def test_vectorization_batch_is_all_or_nothing():
+    schemas = load_contract()["components"]["schemas"]
+    request_description = schemas["VectorizationRequestedPayload"]["description"].lower()
+    completed_description = schemas["VectorizationCompletedPayload"]["description"].lower()
+    failed_description = schemas["VectorizationFailedPayload"]["description"].lower()
+
+    assert "complete batch fails" in request_description
+    assert "partial results are not published" in completed_description
+    assert "complete batch is considered failed" in failed_description
