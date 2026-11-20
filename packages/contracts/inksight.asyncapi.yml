@@ -1,0 +1,467 @@
+asyncapi: 3.1.0
+
+info:
+  title: InkSight Events
+  version: "1.0.0"
+  description:
+    Events used by the inference pipeline to request handwriting
+    vectorization and receive completed or failed results.
+
+servers:
+  rabbitmq:
+    host: "{host}:{port}"
+    protocol: amqp
+    description: Internal RabbitMQ broker.
+    variables:
+      host:
+        default: rabbitmq
+        description: RabbitMQ hostname supplied by the deployment environment.
+      port:
+        default: "5672"
+        description: RabbitMQ AMQP listener port.
+
+channels:
+  vectorizationRequested:
+    address: inksight.vectorization.requested
+    description: >
+      Receives schema-valid handwriting vectorization requests. Messages that
+      do not conform to the request schema are rejected and handled by the
+      broker dead-letter policy; they do not produce a failed event.
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: inksight_events_exchange
+          type: topic
+          durable: true
+          autoDelete: false
+        bindingVersion: 0.3.0
+    messages:
+      VectorizationRequested:
+        $ref: "#/components/messages/VectorizationRequested"
+
+  vectorizationCompleted:
+    address: inksight.vectorization.completed
+    description: Publishes successfully completed vectorizations.
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: inksight_events_exchange
+          type: topic
+          durable: true
+          autoDelete: false
+        bindingVersion: 0.3.0
+    messages:
+      VectorizationCompleted:
+        $ref: "#/components/messages/VectorizationCompleted"
+
+  vectorizationFailed:
+    address: inksight.vectorization.failed
+    description: Publishes failed vectorizations.
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: inksight_events_exchange
+          type: topic
+          durable: true
+          autoDelete: false
+        bindingVersion: 0.3.0
+    messages:
+      VectorizationFailed:
+        $ref: "#/components/messages/VectorizationFailed"
+
+operations:
+  consumeVectorizationRequest:
+    action: receive
+    description: InkSight receives and processes a vectorization request.
+    channel:
+      $ref: "#/channels/vectorizationRequested"
+    bindings:
+      amqp:
+        ack: true
+        deliveryMode: 2
+        bindingVersion: 0.3.0
+
+  publishVectorizationCompleted:
+    action: send
+    description: InkSight publishes a successful vectorization result.
+    channel:
+      $ref: "#/channels/vectorizationCompleted"
+    bindings:
+      amqp:
+        deliveryMode: 2
+        bindingVersion: 0.3.0
+
+  publishVectorizationFailed:
+    action: send
+    description: InkSight publishes a vectorization failure.
+    channel:
+      $ref: "#/channels/vectorizationFailed"
+    bindings:
+      amqp:
+        deliveryMode: 2
+        bindingVersion: 0.3.0
+
+components:
+  messages:
+    VectorizationRequested:
+      name: VectorizationRequested
+      title: Vectorization requested
+      summary: Requests vectorization of handwriting regions.
+      correlationId:
+        location: "$message.header#/correlation-id"
+      bindings:
+        amqp:
+          messageType: InkSight.Vectorization.Requested
+          bindingVersion: 0.3.0
+      contentType: application/json
+      headers:
+        $ref: "#/components/schemas/VectorizationRequestedHeaders"
+      payload:
+        $ref: "#/components/schemas/VectorizationRequestedPayload"
+
+    VectorizationCompleted:
+      name: VectorizationCompleted
+      title: Vectorization completed
+      summary: Reports a successful vectorization.
+      correlationId:
+        location: "$message.header#/correlation-id"
+      bindings:
+        amqp:
+          messageType: InkSight.Vectorization.Completed
+          bindingVersion: 0.3.0
+      contentType: application/json
+      headers:
+        $ref: "#/components/schemas/VectorizationCompletedHeaders"
+      payload:
+        $ref: "#/components/schemas/VectorizationCompletedPayload"
+
+    VectorizationFailed:
+      name: VectorizationFailed
+      title: Vectorization failed
+      summary: Reports a failed vectorization.
+      correlationId:
+        location: "$message.header#/correlation-id"
+      bindings:
+        amqp:
+          messageType: InkSight.Vectorization.Failed
+          bindingVersion: 0.3.0
+      contentType: application/json
+      headers:
+        $ref: "#/components/schemas/VectorizationFailedHeaders"
+      payload:
+        $ref: "#/components/schemas/VectorizationFailedPayload"
+
+  schemas:
+    VectorizationRequestedHeaders:
+      type: object
+      additionalProperties: false
+      required:
+        - message-id
+        - correlation-id
+        - trace-id
+        - event-type
+        - schema-version
+        - occurred-at
+      properties:
+        message-id:
+          type: string
+          format: uuid
+          minLength: 36
+          maxLength: 36
+        correlation-id:
+          type: string
+          format: uuid
+          minLength: 36
+          maxLength: 36
+        trace-id:
+          type: string
+          format: uuid
+          minLength: 36
+          maxLength: 36
+        event-type:
+          type: string
+          format: event-type
+          const: InkSight.Vectorization.Requested
+          minLength: 1
+          maxLength: 100
+        schema-version:
+          type: string
+          format: semver
+          const: "1.0.0"
+          minLength: 5
+          maxLength: 20
+        occurred-at:
+          type: string
+          format: date-time
+          minLength: 20
+          maxLength: 35
+
+    VectorizationCompletedHeaders:
+      type: object
+      additionalProperties: false
+      required:
+        - message-id
+        - correlation-id
+        - trace-id
+        - event-type
+        - schema-version
+        - occurred-at
+      properties:
+        message-id:
+          type: string
+          format: uuid
+          minLength: 36
+          maxLength: 36
+        correlation-id:
+          type: string
+          format: uuid
+          minLength: 36
+          maxLength: 36
+        trace-id:
+          type: string
+          format: uuid
+          minLength: 36
+          maxLength: 36
+        event-type:
+          type: string
+          format: event-type
+          const: InkSight.Vectorization.Completed
+          minLength: 1
+          maxLength: 100
+        schema-version:
+          type: string
+          format: semver
+          const: "1.0.0"
+          minLength: 5
+          maxLength: 20
+        occurred-at:
+          type: string
+          format: date-time
+          minLength: 20
+          maxLength: 35
+
+    VectorizationFailedHeaders:
+      type: object
+      additionalProperties: false
+      required:
+        - message-id
+        - correlation-id
+        - trace-id
+        - event-type
+        - schema-version
+        - occurred-at
+      properties:
+        message-id:
+          type: string
+          format: uuid
+          minLength: 36
+          maxLength: 36
+        correlation-id:
+          type: string
+          format: uuid
+          minLength: 36
+          maxLength: 36
+        trace-id:
+          type: string
+          format: uuid
+          minLength: 36
+          maxLength: 36
+        event-type:
+          type: string
+          format: event-type
+          const: InkSight.Vectorization.Failed
+          minLength: 1
+          maxLength: 100
+        schema-version:
+          type: string
+          format: semver
+          const: "1.0.0"
+          minLength: 5
+          maxLength: 20
+        occurred-at:
+          type: string
+          format: date-time
+          minLength: 20
+          maxLength: 35
+
+    VectorizationFailedPayload:
+      type: object
+      additionalProperties: false
+      description: >
+        Reports a processing failure for a schema-valid request. The complete
+        batch is considered failed; InkSight does not publish partial results.
+      required:
+        - image_id
+        - error_code
+        - error_message
+        - retryable
+        - failed_at
+      properties:
+        image_id:
+          type: string
+          format: uuid
+          minLength: 36
+          maxLength: 36
+        error_code:
+          type: string
+          format: error-code
+          enum:
+            - IMAGE_NOT_FOUND
+            - INVALID_REGION
+            - UNPROCESSABLE_IMAGE
+            - DEPENDENCY_UNAVAILABLE
+            - INFERENCE_TIMEOUT
+            - INTERNAL_ERROR
+          minLength: 1
+          maxLength: 64
+          description: Machine-readable category of the processing failure.
+        error_message:
+          type: string
+          format: plain-text
+          minLength: 1
+          maxLength: 2000
+          description: Human-readable explanation intended for diagnostics.
+        failed_region_ids:
+          type: array
+          minItems: 1
+          maxItems: 64
+          description: >
+            Optional identifiers of regions that caused a region-specific
+            failure. It is omitted when the failure applies to the image,
+            model, storage dependency, or complete request.
+          items:
+            type: string
+            format: uuid
+            minLength: 36
+            maxLength: 36
+        retryable:
+          type: boolean
+          description: >
+            Whether the orchestrator may retry the request after a temporary
+            failure. Retry limits and dead-letter behavior are deployment policy.
+        failed_at:
+          type: string
+          format: date-time
+          minLength: 20
+          maxLength: 35
+
+    Point:
+      type: object
+      additionalProperties: false
+      required:
+        - x
+        - y
+      properties:
+        x:
+          type: number
+          format: double
+          minimum: 0
+          description: >
+            Horizontal pixel coordinate within the referenced image.
+            It must not exceed the image width; this dynamic maximum
+            is validated after InkSight retrieves the image.
+        y:
+          type: number
+          format: double
+          minimum: 0
+          description: >
+            Vertical pixel coordinate within the referenced image.
+            It must not exceed the image height; this dynamic maximum
+            is validated after InkSight retrieves the image.
+
+    HandwritingRegion:
+      type: object
+      additionalProperties: false
+      required:
+        - region_id
+        - corners
+      properties:
+        region_id:
+          type: string
+          format: uuid
+          minLength: 36
+          maxLength: 36
+        corners:
+          type: array
+          minItems: 4
+          maxItems: 4
+          description: >
+            Corners of a strictly convex quadrilateral ordered as
+            top-left, top-right, bottom-right, and bottom-left.
+          items:
+            $ref: "#/components/schemas/Point"
+
+    VectorizationRequestedPayload:
+      type: object
+      additionalProperties: false
+      description: >
+        Requests atomic vectorization of one or more handwriting regions. If
+        any region cannot be processed, the complete batch fails.
+      required:
+        - image_id
+        - regions
+      properties:
+        image_id:
+          type: string
+          format: uuid
+          minLength: 36
+          maxLength: 36
+          description: >
+            Identifier of the rectified image retrieved by InkSight
+            from object storage.
+        regions:
+          type: array
+          minItems: 1
+          maxItems: 64
+          items:
+            $ref: "#/components/schemas/HandwritingRegion"
+
+    VectorizationResult:
+      type: object
+      additionalProperties: false
+      required:
+        - region_id
+        - svg
+      properties:
+        region_id:
+          type: string
+          format: uuid
+          minLength: 36
+          maxLength: 36
+        svg:
+          type: string
+          format: svg
+          minLength: 11
+          maxLength: 1048576
+          contentMediaType: image/svg+xml
+
+    VectorizationCompletedPayload:
+      type: object
+      additionalProperties: false
+      description: >
+        Reports successful vectorization of every region in the corresponding
+        request. Partial results are not published.
+      required:
+        - image_id
+        - results
+        - completed_at
+      properties:
+        image_id:
+          type: string
+          format: uuid
+          minLength: 36
+          maxLength: 36
+        results:
+          type: array
+          minItems: 1
+          maxItems: 64
+          items:
+            $ref: "#/components/schemas/VectorizationResult"
+        completed_at:
+          type: string
+          format: date-time
+          minLength: 20
+          maxLength: 35
