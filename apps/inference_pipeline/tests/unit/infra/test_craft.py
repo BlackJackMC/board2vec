@@ -5,9 +5,9 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageDraw
 
-from domain.bounding_box import BoundingBox
-from domain.entities import Board
 from infra.craft import CraftDetector
+from packages.domain.bounding_box import BoundingBox
+from packages.domain.entities import Board
 from tests.shared.mocks.detection_input import get_mock_detection_input
 
 ROOT_DIR = Path(__file__).resolve().parents[3]

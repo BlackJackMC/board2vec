@@ -5,10 +5,10 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageDraw
 
-from domain.bounding_box import BoundingBox
-from domain.entities import Board
-from domain.region_type import RegionType
 from infra.SigLIP2 import SigLIP2
+from packages.domain.bounding_box import BoundingBox
+from packages.domain.entities import Board
+from packages.domain.region_type import RegionType
 from tests.shared.mocks.classification_input import get_mock_classification_input
 
 ARTIFACTS_DIR = Path(__file__).resolve().parents[2] / "artifacts"

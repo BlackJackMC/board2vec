@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from domain.entities import Board
+from packages.domain.entities import Board
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 

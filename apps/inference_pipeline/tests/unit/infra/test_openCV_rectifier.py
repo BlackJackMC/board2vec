@@ -4,9 +4,9 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from domain.bounding_box import BoundingBox
-from domain.entities import Board
 from infra.openCV_rectifier import OpenCVRectifier
+from packages.domain.bounding_box import BoundingBox
+from packages.domain.entities import Board
 from tests.shared.mocks.rectification_input import get_mock_rectification_input
 
 ARTIFACTS_DIR = Path(__file__).resolve().parents[2] / "artifacts"

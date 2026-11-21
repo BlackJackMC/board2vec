@@ -1,0 +1,10 @@
+[tool.pytest.ini_options]
+pythonpath = ["src", ".", "../.."]
+testpaths = ["tests"]
+
+[tool.pyright]
+extraPaths = ["src", ".", "../.."]
+
+[tool.ruff]
+extend = "../../pyproject.toml"
+src = ["src", ".", "../.."]

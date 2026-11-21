@@ -8,10 +8,10 @@ import numpy as np
 import pytest
 from PIL import Image, ImageDraw
 
-from domain.bounding_box import BoundingBox
-from domain.entities import Board
-from infra.deepsketch.svg import DeepSketchModel
+from infra.deepsketch import DeepSketchModel
 from infra.deepsketch import runtime
+from packages.domain.bounding_box import BoundingBox
+from packages.domain.entities import Board
 
 ROOT_DIR = Path(__file__).resolve().parents[3]
 ARTIFACTS_DIR = ROOT_DIR / "tests" / "artifacts"
@@ -37,7 +37,7 @@ def test_empty_regions_do_not_start_model(tmp_path, monkeypatch):
     model = DeepSketchModel(sys.executable, weights, weights)
     def fail(*args, **kwargs):
         raise AssertionError("Empty input must not start inference")
-    monkeypatch.setattr("infra.deepsketch.svg.subprocess.run", fail)
+    monkeypatch.setattr("infra.deepsketch.subprocess.run", fail)
     assert model.predict(Board("empty", b"", ".png"), []) == []
 
 

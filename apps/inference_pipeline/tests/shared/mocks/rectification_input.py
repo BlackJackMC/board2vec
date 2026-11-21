@@ -1,8 +1,8 @@
 import json
 from pathlib import Path
 
-from domain.bounding_box import BoundingBox
-from domain.entities import Board
+from packages.domain.bounding_box import BoundingBox
+from packages.domain.entities import Board
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
