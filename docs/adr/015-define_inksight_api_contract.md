@@ -13,24 +13,28 @@ identifier instead of being embedded as bytes or base64.
 
 ## Decision
 
-- Use RabbitMQ and AsyncAPI 3.1.
-- Store the contract at `packages/contracts/inksight.asyncapi.yml`.
-- Use three events:
-  - `inksight.vectorization.requested`
-  - `inksight.vectorization.completed`
-  - `inksight.vectorization.failed`
-- Use UUID `image_id`; do not accept image bytes, base64, or URLs.
-- Accept 1–64 handwriting regions per request.
-- Each region contains a UUID and four ordered pixel-coordinate corners.
-- Process each batch atomically; partial results are not published.
-- Return one inline SVG per region, correlated by `region_id`.
-- Use `correlation-id` to connect request and result events.
-- Use `message-id` for idempotency and `trace-id` for tracing.
-- Use persistent messages, manual acknowledgements, and at-least-once delivery.
-- Reject schema-invalid messages to the dead-letter queue.
-- Publish a failed event for processing errors, including an error code and
-  `retryable` flag.
-- Acknowledge a request only after publishing its completed or failed event.
+
+- Use synchronous unary gRPC for communication with InkSight.
+- Define the contract using Proto3 at
+  `packages/contracts/inksight.proto`.
+- Expose one RPC:
+  `Vectorize(VectorizeRequest) returns (VectorizeResponse)`.
+- Reference the rectified image using `image_id`.
+- Accept one or more handwriting regions in each request.
+- Represent each region using a unique `region_id` and four pixel-coordinate
+  corners ordered top-left, top-right, bottom-right, and bottom-left.
+- Return one inline SVG for every requested region.
+- Use `region_id` to match each result with its requested region.
+- Process the batch as one operation; partial results are not returned.
+- Require callers to set an RPC deadline.
+- Represent failures using gRPC status codes:
+  - `INVALID_ARGUMENT` for an invalid request or region.
+  - `NOT_FOUND` when `image_id` does not exist.
+  - `FAILED_PRECONDITION` when the image cannot be processed.
+  - `RESOURCE_EXHAUSTED` when a service limit is exceeded.
+  - `UNAVAILABLE` when InkSight or storage is temporarily unavailable.
+  - `DEADLINE_EXCEEDED` when processing exceeds the deadline.
+  - `INTERNAL` for unexpected failures.
 
 ### Contract limits
 
@@ -47,13 +51,13 @@ representative workload testing before this ADR is accepted.
 
 ## Alternatives considered
 
-### Communication
+### Communication method
 
 | Option | Advantage | Disadvantage | Decision |
 |---|---|---|---|
-| REST | Simple | Caller waits; may time out | Rejected |
-| gRPC | Strict and efficient | Caller still waits | Rejected |
-| **RabbitMQ events** | Decoupled, buffered, retryable | Eventual consistency and duplicates | **Selected** |
+| REST | Simple and widely supported | More HTTP and JSON contract details | Rejected |
+| **Unary gRPC** | Strict types, code generation, efficient internal calls | Caller waits and must set a deadline | **Selected** |
+| RabbitMQ events | Decoupled and buffered | More infrastructure and eventual consistency | Rejected |
 
 ### Image input
 
@@ -81,17 +85,15 @@ representative workload testing before this ADR is accepted.
 
 | Decision | Benefit | Cost |
 |---|---|---|
-| Async events | No waiting; independent scaling | More infrastructure and eventual consistency |
-| At-least-once delivery | Reduces lost work | Duplicate handling is required |
-| Multiple regions | Fewer events and model reuse | Larger workload per event |
-| Inline SVG | No additional storage lookup | Events may become large |
-| All-or-nothing | Simple result handling | Retry repeats successful work |
+| Unary gRPC | Strict contract and generated client/server code | Caller waits for inference |
+| Use `image_id` | Small request without encoded image data | InkSight needs object-storage access |
+| Process multiple regions | Reduces repeated calls and model loading | Request and response can become large |
+| Inline SVG | No additional result lookup | Large SVGs increase response size |
+| Pixel coordinates | Matches OpenCV and SVG processing | Image bounds require runtime validation |
+| All-or-nothing batch | Simple result semantics | One invalid region fails the complete request |
 
 ## References
 
 - [Issue #52](https://github.com/BlackJackMC/board2vec/issues/52)
 - [Issue #56](https://github.com/BlackJackMC/board2vec/issues/56)
-- [AsyncAPI Specification](https://www.asyncapi.com/docs/reference/specification/latest)
-- [RabbitMQ acknowledgements](https://www.rabbitmq.com/docs/confirms)
-- [RabbitMQ dead-letter exchanges](https://www.rabbitmq.com/docs/dlx)
 - [ADR 103](103-choose_communication_method_for_inference_pipeline.md)
