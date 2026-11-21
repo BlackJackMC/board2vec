@@ -1,7 +1,8 @@
-
 syntax = "proto3";
 
 package deepsketch.v1;
+
+import "common.proto";
 
 service DeepSketchService {
   rpc VectorizeBatch(
@@ -11,35 +12,9 @@ service DeepSketchService {
   );
 }
 
-message ObjectRef {
-  string bucket = 1;
-  string object_key = 2;
-}
-
-message BoardImage {
-  string board_id = 1;
-  ObjectRef image_ref = 2;
-  ImageFormat format = 3;
-}
-
-enum ImageFormat {
-  IMAGE_FORMAT_UNSPECIFIED = 0;
-  IMAGE_FORMAT_PNG = 1;
-  IMAGE_FORMAT_JPEG = 2;
-}
-
-message Point {
-  double x = 1;
-  double y = 2;
-}
-
-message BoundingBox {
-  repeated Point corners = 1;
-}
-
 message SketchRegion {
   string region_id = 1;
-  BoundingBox bounding_box = 2;
+  common.v1.BoundingBox bounding_box = 2;
 }
 
 message VectorizationOptions {
@@ -50,7 +25,7 @@ message VectorizationOptions {
 message VectorizeBatchRequest {
   string request_id = 1;
   string task_id = 2;
-  BoardImage board = 3;
+  common.v1.Board board = 3;
   repeated SketchRegion regions = 4;
   VectorizationOptions options = 5;
 }
