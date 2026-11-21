@@ -2,12 +2,14 @@ syntax = "proto3";
 
 package board2vec.siglip2.v1;
 
+import "common.proto";
+
 service SigLIP2Service {
   rpc ClassifyRegions(ClassifyRegionsRequest) returns (ClassifyRegionsResponse);
 }
 
 message ClassifyRegionsRequest {
-  BoardImage image = 1;
+  common.v1.Board board = 1;
   repeated Region regions = 2;
 }
 
@@ -15,40 +17,15 @@ message ClassifyRegionsResponse {
   repeated RegionClassification results = 1;
 }
 
-message BoardImage {
-  optional ImageFormat format = 1;
-  optional bytes data = 2;
-}
-
-enum ImageFormat {
-  IMAGE_FORMAT_UNSPECIFIED = 0;
-  IMAGE_FORMAT_PNG = 1;
-  IMAGE_FORMAT_JPEG = 2;
-}
-
 message Region {
   optional string region_id = 1;
-  reserved 2;
-  reserved "corners";
-  AABB box = 3;
-}
-
-message AABB {
-  optional double x = 1;
-  optional double y = 2;
-  optional double w = 3;
-  optional double h = 4;
+  common.v1.BoundingBox bounding_box = 2;
 }
 
 message RegionClassification {
   optional string region_id = 1;
-  optional RegionType label = 2;
+  optional common.v1.RegionType label = 2;
   ClassScores scores = 3;
-}
-
-enum RegionType {
-  REGION_TYPE_HANDWRITING = 0;
-  REGION_TYPE_SKETCH = 1;
 }
 
 message ClassScores {
