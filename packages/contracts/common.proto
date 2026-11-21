@@ -1,0 +1,28 @@
+syntax = "proto3";
+
+package common.v1;
+
+message Point {
+  double x = 1;
+  double y = 2;
+}
+
+message BoundingBox {
+  repeated Point corners = 1;
+}
+
+message Board {
+  optional string id = 1;
+  bytes data = 2;
+  string extension = 3;
+}
+
+message Task {
+  string id = 1;
+  string board_id = 2;
+}
+
+enum RegionType {
+  REGION_TYPE_HANDWRITING = 0;
+  REGION_TYPE_SKETCH = 1;
+}

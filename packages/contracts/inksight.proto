@@ -2,36 +2,27 @@ syntax = "proto3";
 
 package inksight.v1;
 
-service InkSightService 
-{
-    rpc Vectorize(VectorizeRequest) returns (VectorizeResponse);
+import "common.proto";
+
+service InkSightService {
+  rpc Vectorize(VectorizeRequest) returns (VectorizeResponse);
 }
 
-message Point 
-{
-    double x = 1; 
-    double y = 2; 
+message HandwritingRegion {
+  string region_id = 1;
+  common.v1.BoundingBox bounding_box = 2;
 }
 
-message HandwritingRegion 
-{
-    string region_id = 1; 
-    repeated Point corners = 2; 
+message VectorizeRequest {
+  string image_id = 1;
+  repeated HandwritingRegion regions = 2;
 }
 
-message VectorizeRequest
-{
-    string image_id = 1; 
-    repeated HandwritingRegion regions = 2;
+message VectorizationResult {
+  string region_id = 1;
+  string svg = 2;
 }
 
-message VectorizationResult 
-{
-    string region_id = 1; 
-    string svg = 2;
-}
-
-message VectorizeResponse
-{
-    repeated VectorizationResult results = 1;
+message VectorizeResponse {
+  repeated VectorizationResult results = 1;
 }
