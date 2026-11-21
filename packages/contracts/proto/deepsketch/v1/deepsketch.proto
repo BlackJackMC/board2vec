@@ -1,3 +1,4 @@
+
 syntax = "proto3";
 
 package deepsketch.v1;
@@ -10,9 +11,15 @@ service DeepSketchService {
   );
 }
 
+message ObjectRef {
+  string bucket = 1;
+  string object_key = 2;
+}
+
 message BoardImage {
-  optional ImageFormat format = 1;
-  optional bytes data = 2;
+  string board_id = 1;
+  ObjectRef image_ref = 2;
+  ImageFormat format = 3;
 }
 
 enum ImageFormat {
@@ -21,16 +28,18 @@ enum ImageFormat {
   IMAGE_FORMAT_JPEG = 2;
 }
 
-message AABB {
-  optional double x = 1;
-  optional double y = 2;
-  optional double w = 3;
-  optional double h = 4;
+message Point {
+  double x = 1;
+  double y = 2;
+}
+
+message BoundingBox {
+  repeated Point corners = 1;
 }
 
 message SketchRegion {
-  optional string region_id = 1;
-  AABB box = 2;
+  string region_id = 1;
+  BoundingBox bounding_box = 2;
 }
 
 message VectorizationOptions {
@@ -46,28 +55,9 @@ message VectorizeBatchRequest {
   VectorizationOptions options = 5;
 }
 
-enum RegionStatus {
-  REGION_STATUS_UNSPECIFIED = 0;
-  REGION_STATUS_COMPLETED = 1;
-  REGION_STATUS_FAILED = 2;
-}
-
-enum RegionErrorCode {
-  REGION_ERROR_CODE_UNSPECIFIED = 0;
-  REGION_ERROR_CODE_INVALID_REGION = 1;
-  REGION_ERROR_CODE_INFERENCE_FAILED = 2;
-}
-
-message RegionError {
-  RegionErrorCode code = 1;
-  string detail = 2;
-}
-
 message RegionResult {
   string region_id = 1;
-  RegionStatus status = 2;
-  string svg = 3;
-  RegionError error = 4;
+  string svg = 2;
 }
 
 message VectorizeBatchResponse {
