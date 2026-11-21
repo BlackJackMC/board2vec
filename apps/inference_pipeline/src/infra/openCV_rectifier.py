@@ -1,8 +1,11 @@
-from app.interfaces.rectify_board import BoardRectifierGateway
-import cv2, math, numpy as np
+import math
 
-from domain.bounding_box import BoundingBox
-from domain.entities import Board
+import cv2
+import numpy as np
+
+from app.interfaces.rectify_board import BoardRectifierGateway
+from packages.domain.bounding_box import BoundingBox
+from packages.domain.entities import Board
 
 class OpenCVRectifier(BoardRectifierGateway):
     def rectify(self, board: Board, bounding_box: BoundingBox) -> tuple[Board, tuple[int, int]]:

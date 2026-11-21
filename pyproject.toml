@@ -24,21 +24,21 @@ dependencies = {file = ["requirements.txt"]}
 where = ["."]
 
 [tool.pytest.ini_options]
-pythonpath = ["."]
+pythonpath = ["apps/inference_pipeline/src", "apps/inference_pipeline", "."]
 testpaths = ["tests", "apps"]
 
 [tool.pyright]
 extraPaths = ["."]
+executionEnvironments = [
+    { root = "apps/inference_pipeline", extraPaths = ["apps/inference_pipeline/src", "apps/inference_pipeline", "."] },
+    { root = "apps/api_gateway", extraPaths = ["apps/api_gateway/src", "apps/api_gateway", "."] },
+    { root = "apps/craft", extraPaths = ["apps/craft", "."] },
+    { root = "apps/deepsketch", extraPaths = ["apps/deepsketch", "."] },
+    { root = "apps/inksight", extraPaths = ["apps/inksight", "."] },
+    { root = "apps/siglip2", extraPaths = ["apps/siglip2", "."] },
+]
 
 [tool.ruff]
-src = ["apps", "packages", "tests"]
+src = [".", "apps/inference_pipeline/src", "apps/api_gateway/src"]
 line-length = 100
 target-version = "py313"
-
-
-[tool.setuptools.package-data]
-"infra.craft" = ["requirements.txt"]
-"infra.craft.vendor" = ["LICENSE"]
-
-"infra.deepsketch" = ["requirements.txt"]
-"infra.deepsketch.vendor" = ["LICENSE"]

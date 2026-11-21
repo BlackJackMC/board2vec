@@ -2,17 +2,15 @@ import argparse
 import json
 from pathlib import Path
 
-
-from infra.craft.detector import CraftDetector
-from infra.inksight.svg import InkSightModel
-from infra.deepsketch.svg import DeepSketchModel
-from infra.SigLIP2 import SigLIP2
-from infra.openCV_rectifier import OpenCVRectifier
-
 from app.use_cases.vectorize_board import VectorizeBoardUseCase
-from domain.bounding_box import BoundingBox
-from domain.entities import Board
-from domain.region_type import RegionType
+from infra.craft import CraftDetector
+from infra.deepsketch import DeepSketchModel
+from infra.inksight import InkSightModel
+from infra.openCV_rectifier import OpenCVRectifier
+from infra.SigLIP2 import SigLIP2
+from packages.domain.bounding_box import BoundingBox
+from packages.domain.entities import Board
+from packages.domain.region_type import RegionType
 
 def create_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(

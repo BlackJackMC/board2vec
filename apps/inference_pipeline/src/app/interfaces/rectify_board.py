@@ -1,12 +1,14 @@
 from abc import ABC, abstractmethod
-from domain.entities import Board
-from domain.bounding_box import BoundingBox
+
+from packages.domain.bounding_box import BoundingBox
+from packages.domain.entities import Board
+
 
 class BoardRectifierGateway(ABC):
     @abstractmethod
     def rectify(
         self,
         board: Board,
-        bounding_box: BoundingBox
+        bounding_box: BoundingBox,
     ) -> tuple[Board, tuple[int, int]]:
-        pass
+        raise NotImplementedError

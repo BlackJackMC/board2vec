@@ -1,12 +1,12 @@
 import json
-from collections.abc import Sequence
-from pathlib import Path
 import subprocess
 import tempfile
+from collections.abc import Sequence
+from pathlib import Path
 
 from app.interfaces.svg_model import SvgModelGateway
-from domain.bounding_box import BoundingBox
-from domain.entities import Board
+from packages.domain.bounding_box import BoundingBox
+from packages.domain.entities import Board
 
 
 class DeepSketchModel(SvgModelGateway):

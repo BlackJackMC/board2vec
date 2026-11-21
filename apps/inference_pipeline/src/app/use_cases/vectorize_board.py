@@ -3,11 +3,11 @@ from xml.etree import ElementTree as ET
 
 from app.interfaces.classification_model import ClassificationModelGateway
 from app.interfaces.detection_model import DetectionModelGateway
+from app.interfaces.rectify_board import BoardRectifierGateway  # Weird name
 from app.interfaces.svg_model import SvgModelGateway
-from app.interfaces.rectify_board import BoardRectifierGateway # Weird name
-from domain.bounding_box import BoundingBox
-from domain.entities import Board
-from domain.region_type import RegionType
+from packages.domain.bounding_box import BoundingBox
+from packages.domain.entities import Board
+from packages.domain.region_type import RegionType
 
 
 SVG_TAG = "{http://www.w3.org/2000/svg}svg"
