@@ -2,7 +2,7 @@ annotated-doc==0.0.5
 annotated-types==0.8.0
 anyio==4.16.0
 beanie==2.2.0
--e git+ssh://git@github.com/BlackJackMC/board2vec.git@e3cb978cb79fb7541f2632ee32accf0c3438f1f5#egg=board2vec
+-e git+ssh://git@github.com/BlackJackMC/board2vec.git@6e21bb975b86f51ea5f709f280898abaff3b485c#egg=board2vec
 certifi==2026.10.23
 charset-normalizer==3.5.2
 click==8.5.1
@@ -13,6 +13,7 @@ dnspython==2.9.2
 dotenv==0.9.9
 filelock==4.2.9
 fsspec==2026.9.0
+grpcio==1.85.3
 h11==0.16.0
 hf-xet==1.8.0
 httpcore==1.0.9
