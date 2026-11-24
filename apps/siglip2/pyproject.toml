@@ -1,0 +1,11 @@
+[tool.pytest.ini_options]
+pythonpath = ["src", ".", "../.."]
+testpaths = ["tests"]
+addopts = "--import-mode=importlib"
+
+[tool.pyright]
+extraPaths = ["src", ".", "../.."]
+
+[tool.ruff]
+extend = "../../pyproject.toml"
+src = ["src", ".", "../.."]
