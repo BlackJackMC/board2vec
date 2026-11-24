@@ -1,4 +1,4 @@
-# 033. Choose TransNetV2 and Medoid-Based Keyframe Extraction
+# 007. Choose TransNetV2 and Medoid-Based Keyframe Extraction
 
 **Date:** 29/10/2026  
 **Status:** Under review

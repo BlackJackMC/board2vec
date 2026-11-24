@@ -1,4 +1,4 @@
-# 012. Choose a database for API Gateway
+# 019. Choose a database for API Gateway
 
 **Date**: 21/11/2026  
 **Status**: **Drafted**/Under review/Accepted

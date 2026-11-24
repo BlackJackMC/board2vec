@@ -1,4 +1,4 @@
-# 103. Choose communication method for inference pipeline
+# 016. Choose communication method for inference pipeline
 
 **Date**: 13/11/2026
 **Status**: **Drafted**/Under review/Accepted
