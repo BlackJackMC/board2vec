@@ -1,4 +1,4 @@
-# 015. Define the InkSight event contract
+# 014. Define the InkSight event contract
 
 **Date**: 20/11/2026  
 **Status**: **Drafted**/Under review/Accepted

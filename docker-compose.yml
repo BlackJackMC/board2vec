@@ -20,6 +20,54 @@ services:
       timeout: 5s
       retries: 5
       start_period: 10s
+  rabbitmq:
+    image: rabbitmq:4-management
+    container_name: board2vec-rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-board2vec_user}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:-board2vec_password}
+      RABBITMQ_DEFAULT_VHOST: ${RABBITMQ_DEFAULT_VHOST:-/}
+    ports:
+      - "${RABBITMQ_PORT:-5672}:5672"
+      - "${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  cdn:
+    image: dxflrs/garage:v2.5.0
+    container_name: board2vec-cdn
+    restart: unless-stopped
+    command: ["/garage", "server", "--single-node", "--default-bucket"]
+    environment:
+      GARAGE_RPC_SECRET: ${GARAGE_RPC_SECRET:-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef}
+      GARAGE_ADMIN_TOKEN: ${GARAGE_ADMIN_TOKEN:-board2vec_admin_token}
+      GARAGE_DEFAULT_ACCESS_KEY: ${CDN_ACCESS_KEY:-GK0123456789abcdef01234567}
+      GARAGE_DEFAULT_SECRET_KEY: ${CDN_SECRET_KEY:-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef}
+      GARAGE_DEFAULT_BUCKET: ${CDN_BUCKET:-board2vec}
+    ports:
+      - "${CDN_PORT:-3900}:3900"
+      - "${CDN_WEB_PORT:-3902}:3902"
+      - "${CDN_ADMIN_PORT:-3903}:3903"
+    volumes:
+      - ./deploy/cdn/garage.toml:/etc/garage.toml:ro
+      - cdn_meta:/var/lib/garage/meta
+      - cdn_data:/var/lib/garage/data
+    healthcheck:
+      test: ["CMD", "/garage", "-c", "/etc/garage.toml", "status"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
 
 volumes:
   mongodb_data:
+  rabbitmq_data:
+  cdn_meta:
+  cdn_data:

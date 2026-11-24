@@ -1,4 +1,4 @@
-# 031. Replace PSENet with CRAFT
+# 008. Replace PSENet with CRAFT
 
 **Date**: 7/11/2026
 **Status**: Drafted/Under review/**Accepted**

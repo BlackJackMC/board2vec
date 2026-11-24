@@ -1,4 +1,4 @@
-# 232. Choose the SigLIP2 service contract
+# 017. Choose the SigLIP2 service contract
 
 **Date**: 20/11/2026
 **Status**: **Drafted**/Under review/Accepted

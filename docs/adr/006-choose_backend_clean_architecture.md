@@ -1,4 +1,4 @@
-# 06. Use Clean Architecture for the backend
+# 006. Use Clean Architecture for the backend
 
 **Date**: 30/10/2026
 **Status**: Drafted/Under review/**Accepted**
