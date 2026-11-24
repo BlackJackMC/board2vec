@@ -41,45 +41,33 @@ services:
       start_period: 15s
 
   cdn:
-    image: minio/minio:latest
+    image: dxflrs/garage:v2.5.0
     container_name: board2vec-cdn
     restart: unless-stopped
-    command: server /data --console-address ":9001"
+    command: ["/garage", "server", "--single-node", "--default-bucket"]
     environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-board2vec_user}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-board2vec_password}
+      GARAGE_RPC_SECRET: ${GARAGE_RPC_SECRET:-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef}
+      GARAGE_ADMIN_TOKEN: ${GARAGE_ADMIN_TOKEN:-board2vec_admin_token}
+      GARAGE_DEFAULT_ACCESS_KEY: ${CDN_ACCESS_KEY:-GK0123456789abcdef01234567}
+      GARAGE_DEFAULT_SECRET_KEY: ${CDN_SECRET_KEY:-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef}
+      GARAGE_DEFAULT_BUCKET: ${CDN_BUCKET:-board2vec}
     ports:
-      - "${CDN_PORT:-9000}:9000"
-      - "${CDN_CONSOLE_PORT:-9001}:9001"
+      - "${CDN_PORT:-3900}:3900"
+      - "${CDN_WEB_PORT:-3902}:3902"
+      - "${CDN_ADMIN_PORT:-3903}:3903"
     volumes:
-      - cdn_data:/data
+      - ./deploy/cdn/garage.toml:/etc/garage.toml:ro
+      - cdn_meta:/var/lib/garage/meta
+      - cdn_data:/var/lib/garage/data
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/ready"]
+      test: ["CMD", "/garage", "-c", "/etc/garage.toml", "status"]
       interval: 10s
       timeout: 5s
       retries: 5
       start_period: 10s
 
-  cdn-init:
-    image: minio/mc:latest
-    container_name: board2vec-cdn-init
-    depends_on:
-      cdn:
-        condition: service_healthy
-    environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-board2vec_user}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-board2vec_password}
-      CDN_BUCKET: ${CDN_BUCKET:-board2vec}
-    entrypoint:
-      - /bin/sh
-      - -c
-      - |
-        set -eu
-        mc alias set local http://cdn:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD"
-        mc mb --ignore-existing "local/$$CDN_BUCKET"
-    restart: "no"
-
 volumes:
   mongodb_data:
   rabbitmq_data:
+  cdn_meta:
   cdn_data:
