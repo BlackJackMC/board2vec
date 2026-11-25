@@ -1,0 +1,13 @@
+from abc import ABC, abstractmethod
+
+from app.dtos.cdn import CdnDownloadResultDTO, CdnUploadResultDTO
+
+
+class CdnStorageGateway(ABC):
+    @abstractmethod
+    def upload_svg(self, board_id: str, svg: str) -> CdnUploadResultDTO:
+        raise NotImplementedError
+
+    @abstractmethod
+    def download_object(self, key: str) -> CdnDownloadResultDTO:
+        raise NotImplementedError
