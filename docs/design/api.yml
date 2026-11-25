@@ -81,6 +81,31 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalServerError'
+    patch:
+      tags: [Boards]
+      operationId: updateBoardStatus
+      summary: Update board processing status
+      parameters:
+        - $ref: '#/components/parameters/BoardId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateBoardStatusRequest'
+      responses:
+        '200':
+          description: Board status updated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BoardStatusResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
 
   /boards/{boardId}/download:
     post:
@@ -184,9 +209,27 @@ components:
         status:
           type: string
           format: string
-          enum: [pending, processing, completed]
-          description: Current processing status. The supplied contract does not define a failure state.
+          enum: [pending, processing, completed, failed, canceled]
+          description: Current processing status.
           default: pending
+
+    UpdateBoardStatusRequest:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          type: string
+          format: string
+          enum: [pending, processing, completed, failed, canceled]
+          description: New processing status for the board.
+          example: completed
+        result_url:
+          type: [string, 'null']
+          format: uri
+          minLength: 1
+          maxLength: 2048
+          description: Optional result URL; null when no result is available.
 
     ProblemDetails:
       type: object

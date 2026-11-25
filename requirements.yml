@@ -24,6 +24,7 @@ dependencies:
     - cuda-toolkit==13.2.2
     - dnspython==2.9.2
     - dotenv==0.9.9
+    - fastapi==0.162.0
     - filelock==4.2.9
     - fsspec==2026.9.0
     - grpcio==1.85.3
@@ -90,5 +91,6 @@ dependencies:
     - typing-inspection==0.4.5
     - typing_extensions==4.16.0
     - urllib3==2.8.0
+    - uvicorn==0.54.0
 
 prefix: "/home/blackjackmc/micromamba/envs/b2v"
