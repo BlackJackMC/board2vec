@@ -1,59 +1,112 @@
-import json
-import subprocess
-import tempfile
+import os
+import uuid
 from collections.abc import Sequence
-from pathlib import Path
 
+import grpc
+
+from app.dtos.vectorization import RegionVectorizationDTO, VectorizationResultDTO
 from app.interfaces.svg_model import SvgModelGateway
+from infra.grpc.generated import deepsketch_pb2, deepsketch_pb2_grpc
+from infra.grpc.mappers import to_proto_board, to_proto_bounding_box
 from packages.domain.bounding_box import BoundingBox
 from packages.domain.entities import Board
 
+DEFAULT_SKETCH_SVG_SERVICE_URL = "localhost:50054"
+DEFAULT_MAX_MESSAGE_BYTES = 64 * 1024 * 1024
+
 
 class DeepSketchModel(SvgModelGateway):
-    def __init__(self, python, udf_weights, ndc_weights, device="cpu", max_size=512, timeout=600):
-        self.python = str(Path(python).absolute())
-        self.udf_weights = str(Path(udf_weights).resolve(strict=True))
-        self.ndc_weights = str(Path(ndc_weights).resolve(strict=True))
-        self.device = device
-        self.max_size = max_size
+    def __init__(
+        self,
+        target: str | None = None,
+        *,
+        channel: grpc.Channel | None = None,
+        refine: bool | None = None,
+        rdp: bool | None = None,
+        timeout: float = 600.0,
+        max_message_bytes: int = DEFAULT_MAX_MESSAGE_BYTES,
+    ) -> None:
+        self.target = target or os.getenv(
+            "SKETCH_SVG_SERVICE_URL",
+            DEFAULT_SKETCH_SVG_SERVICE_URL,
+        )
+        self.refine = refine
+        self.rdp = rdp
         self.timeout = timeout
-        runtime_path = Path(__file__).with_name("runtime.py")
-        self.runtime = str(runtime_path)
+        self._owns_channel = channel is None
+        self._channel = channel or grpc.insecure_channel(
+            self.target,
+            options=[
+                ("grpc.max_send_message_length", max_message_bytes),
+                ("grpc.max_receive_message_length", max_message_bytes),
+            ],
+        )
+        self._stub = deepsketch_pb2_grpc.DeepSketchServiceStub(self._channel)
 
-    def predict(self, board: Board, bounding_box: Sequence[BoundingBox]) -> Sequence[str]:
+    def predict(
+        self,
+        board: Board,
+        bounding_box: Sequence[BoundingBox],
+        *,
+        task_id: str | None = None,
+    ) -> VectorizationResultDTO:
         if not bounding_box:
-            return []
+            return VectorizationResultDTO(results=())
 
-        corners = []
-        for box in bounding_box:
-            corners.append(list(box.corners))
+        expected_ids = [str(index) for index in range(len(bounding_box))]
+        request_id = str(uuid.uuid4())
 
-        with tempfile.TemporaryDirectory() as folder:
-            image_path = Path(folder) / "image.png"
-            image_path.write_bytes(board.data)
-            request = {
-                "image": str(image_path),
-                "boxes": corners,
-                "udf_weights": self.udf_weights,
-                "ndc_weights": self.ndc_weights,
-                "device": self.device,
-                "max_size": self.max_size,
-            }
-            request_json = json.dumps(request)
-            command = [self.python, self.runtime]
-            process = subprocess.run(
-                command,
-                input=request_json,
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                timeout=self.timeout,
+        options_kwargs: dict[str, bool] = {}
+        if self.refine is not None:
+            options_kwargs["refine"] = self.refine
+        if self.rdp is not None:
+            options_kwargs["rdp"] = self.rdp
+
+        request = deepsketch_pb2.VectorizeBatchRequest(
+            request_id=request_id,
+            task_id=task_id or "",
+            board=to_proto_board(board),
+            regions=[
+                deepsketch_pb2.SketchRegion(
+                    region_id=region_id,
+                    bounding_box=to_proto_bounding_box(box),
+                )
+                for region_id, box in zip(expected_ids, bounding_box, strict=True)
+            ],
+            options=deepsketch_pb2.VectorizationOptions(**options_kwargs),
+        )
+
+        response = self._stub.VectorizeBatch(request, timeout=self.timeout)
+        if len(response.results) != len(bounding_box):
+            raise RuntimeError(
+                f"DeepSketch returned {len(response.results)} SVGs for {len(bounding_box)} regions"
             )
 
-        if process.returncode != 0:
-            raise RuntimeError(process.stderr)
-        result = json.loads(process.stdout)
-        svgs = result["svgs"]
-        if len(svgs) != len(bounding_box):
-            raise RuntimeError("DeepSketch returned the wrong number of SVGs")
-        return svgs
+        by_region_id = {
+            item.region_id: RegionVectorizationDTO(region_id=item.region_id, svg=item.svg)
+            for item in response.results
+        }
+        if len(by_region_id) == len(expected_ids) and all(
+            region_id in by_region_id for region_id in expected_ids
+        ):
+            ordered_results = tuple(by_region_id[region_id] for region_id in expected_ids)
+        else:
+            ordered_results = tuple(
+                RegionVectorizationDTO(region_id=item.region_id, svg=item.svg)
+                for item in response.results
+            )
+
+        return VectorizationResultDTO(
+            request_id=response.request_id or request_id,
+            results=ordered_results,
+        )
+
+    def close(self) -> None:
+        if self._owns_channel:
+            self._channel.close()
+
+    def __enter__(self) -> "DeepSketchModel":
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb) -> None:
+        self.close()

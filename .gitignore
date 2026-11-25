@@ -5,14 +5,16 @@ __pycache__
 data/**
 !data/.gitkeep
 
-tests/shared/data/**
-!tests/shared/data/.gitkeep
+**/tests/shared/data/**
+!**/tests/shared/data/.gitkeep
 
-tests/artifacts/**
-!tests/artifacts/.gitkeep
+**/tests/artifacts/**
+!**/tests/artifacts/.gitkeep
 # Isolated model runtimes and full upstream audit checkout
 .ruff_cache/
 .venv-craft/
 .cache/
 .pytest_cache/
 .venv/
+
+**/grpc/generated/

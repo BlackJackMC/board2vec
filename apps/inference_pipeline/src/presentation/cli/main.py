@@ -1,6 +1,9 @@
 import argparse
+from contextlib import ExitStack
 import json
 from pathlib import Path
+
+from dotenv import load_dotenv
 
 from app.use_cases.vectorize_board import VectorizeBoardUseCase
 from infra.craft import CraftDetector
@@ -11,6 +14,7 @@ from infra.SigLIP2 import SigLIP2
 from packages.domain.bounding_box import BoundingBox
 from packages.domain.entities import Board
 from packages.domain.region_type import RegionType
+
 
 def create_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
@@ -41,10 +45,10 @@ def create_parser() -> argparse.ArgumentParser:
 
 def main(
     vectorize_use_case: VectorizeBoardUseCase,
-    args
+    args: argparse.Namespace,
+    parser: argparse.ArgumentParser | None = None,
 ) -> int:
     try:
-        # Read input data
         board = Board(
             id=args.input.stem,
             data=args.input.read_bytes(),
@@ -77,41 +81,36 @@ def main(
         svg_path.write_text(svg, encoding="utf-8")
 
     except (OSError, ValueError, KeyError, TypeError, RuntimeError) as error:
-        parser.exit(
-            status=1,
-            message=f"Error: {error}\n",
-        )
+        if parser is not None:
+            parser.exit(
+                status=1,
+                message=f"Error: {error}\n",
+            )
+        raise
 
     print(f"SVG saved to: {svg_path}")
     return 0
 
+
 if __name__ == "__main__":
+    load_dotenv()
     parser = create_parser()
     args = parser.parse_args()
 
-    rectifier = OpenCVRectifier()
-    detector = CraftDetector(
-        python=None, # TBA
-        weights=None, # TBA
-    )
-    classifier = SigLIP2()
-    vectorizer = {
-        RegionType.HANDWRITING: InkSightModel(
-            python=None, # TBA
-            model_path="" # TBA
-        ),
-        RegionType.SKETCH: DeepSketchModel(
-            python=None, # TBA
-            udf_weights=None, # TBA
-            ndc_weights=None, # TBA
+    with ExitStack() as stack:
+        rectifier = OpenCVRectifier()
+        detector = stack.enter_context(CraftDetector())
+        classifier = stack.enter_context(SigLIP2())
+        vectorizers = {
+            RegionType.HANDWRITING: stack.enter_context(InkSightModel()),
+            RegionType.SKETCH: stack.enter_context(DeepSketchModel()),
+        }
+
+        vectorize_use_case = VectorizeBoardUseCase(
+            rectifier=rectifier,
+            detector=detector,
+            classifier=classifier,
+            vectorizers=vectorizers,
         )
-    }
-    
-    vectorize_use_case = VectorizeBoardUseCase(
-        rectifier=rectifier, 
-        detector=detector, 
-        classifier=classifier, 
-        vectorizers=vectorizer,
-    )
-    
-    main(vectorize_use_case=vectorize_use_case, args=args)
+
+        main(vectorize_use_case=vectorize_use_case, args=args, parser=parser)

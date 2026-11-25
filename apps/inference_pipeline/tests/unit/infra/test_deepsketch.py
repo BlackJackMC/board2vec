@@ -1,89 +1,90 @@
-import io
-import os
-from pathlib import Path
-import sys
-import xml.etree.ElementTree as ET
+from concurrent import futures
 
-import numpy as np
+import grpc
 import pytest
-from PIL import Image, ImageDraw
 
+from app.dtos.vectorization import RegionVectorizationDTO, VectorizationResultDTO
 from infra.deepsketch import DeepSketchModel
-from infra.deepsketch import runtime
+from infra.grpc.generated import deepsketch_pb2, deepsketch_pb2_grpc
 from packages.domain.bounding_box import BoundingBox
 from packages.domain.entities import Board
 
-ROOT_DIR = Path(__file__).resolve().parents[3]
-ARTIFACTS_DIR = ROOT_DIR / "tests" / "artifacts"
+
+class _FakeDeepSketchServicer(deepsketch_pb2_grpc.DeepSketchServiceServicer):
+    def __init__(self, *, return_wrong_count: bool = False) -> None:
+        self.return_wrong_count = return_wrong_count
+        self.requests: list[deepsketch_pb2.VectorizeBatchRequest] = []
+
+    def VectorizeBatch(self, request, context):
+        self.requests.append(request)
+        if self.return_wrong_count:
+            return deepsketch_pb2.VectorizeBatchResponse(request_id=request.request_id, results=[])
+        return deepsketch_pb2.VectorizeBatchResponse(
+            request_id=request.request_id,
+            results=[
+                deepsketch_pb2.RegionResult(
+                    region_id=region.region_id,
+                    svg=f"<svg sketch='{region.region_id}'/>",
+                )
+                for region in reversed(request.regions)
+            ],
+        )
 
 
-@pytest.fixture
-def mock_input():
-    image = Image.new("RGB", (256, 192), "white")
-    draw = ImageDraw.Draw(image)
-    draw.rectangle((45, 40, 125, 120), outline="black", width=3)
-    draw.ellipse((155, 60, 215, 120), outline="black", width=3)
-    draw.line([(125, 80), (155, 80)], fill="black", width=3)
-    buffer = io.BytesIO()
-    image.save(buffer, format="PNG")
-    board = Board("sketch_shapes", buffer.getvalue(), ".png")
-    boxes = [BoundingBox.from_xyxy(20, 20, 235, 155)]
-    return board, boxes
+def _start_server(servicer: _FakeDeepSketchServicer):
+    server = grpc.server(futures.ThreadPoolExecutor(max_workers=2))
+    deepsketch_pb2_grpc.add_DeepSketchServiceServicer_to_server(servicer, server)
+    port = server.add_insecure_port("127.0.0.1:0")
+    server.start()
+    return server, f"127.0.0.1:{port}"
 
 
-def test_empty_regions_do_not_start_model(tmp_path, monkeypatch):
-    weights = tmp_path / "weights.pth"
-    weights.touch()
-    model = DeepSketchModel(sys.executable, weights, weights)
-    def fail(*args, **kwargs):
-        raise AssertionError("Empty input must not start inference")
-    monkeypatch.setattr("infra.deepsketch.subprocess.run", fail)
-    assert model.predict(Board("empty", b"", ".png"), []) == []
+def test_deepsketch_empty_regions_returns_empty_dto() -> None:
+    servicer = _FakeDeepSketchServicer()
+    server, target = _start_server(servicer)
+    try:
+        with DeepSketchModel(target=target) as model:
+            result = model.predict(Board("empty", b"", ".png"), [])
+    finally:
+        server.stop(grace=0)
+
+    assert result == VectorizationResultDTO(results=())
+    assert servicer.requests == []
 
 
-def test_rotated_region_maps_back_to_board():
-    image = np.full((200, 400, 3), 255, dtype=np.uint8)
-    corners = [[100, 80], [180, 60], [200, 140], [120, 160]]
-    tensor, inverse, size = runtime.prepare_region(image, corners, 512)
-    width, height = size
-    center = [(width - 1) / 2, (height - 1) / 2]
-    line = [[center, [center[0] + 1, center[1]]]]
-    svg = runtime.render_svg(line, inverse, size, (400, 200))
-    root = ET.fromstring(svg)
-    coords = root[0].attrib["d"].split()
-    assert float(coords[1]) == pytest.approx(150, abs=0.01)
-    assert float(coords[2]) == pytest.approx(110, abs=0.01)
-    assert tensor.shape[-1] % 8 == 0
-    assert tensor.shape[-2] % 8 == 0
-    assert root.attrib["viewBox"] == "0 0 400 200"
+def test_deepsketch_predict_returns_ordered_vectorization_dto() -> None:
+    servicer = _FakeDeepSketchServicer()
+    server, target = _start_server(servicer)
+    boxes = [
+        BoundingBox.from_xyxy(20, 20, 100, 100),
+        BoundingBox.from_xyxy(120, 20, 200, 100),
+    ]
+    board = Board(id="board-9", data=b"png-bytes", extension=".png")
+    try:
+        with DeepSketchModel(target=target, refine=True, rdp=False) as model:
+            result = model.predict(board, boxes, task_id="task-42")
+    finally:
+        server.stop(grace=0)
 
-
-def test_empty_lines_produce_valid_svg():
-    svg = runtime.render_svg([], np.eye(3), (20, 20), (100, 80))
-    root = ET.fromstring(svg)
-    assert len(root) == 0
-    assert root.attrib["viewBox"] == "0 0 100 80"
-
-
-def test_real_deepsketch_returns_svg(mock_input):
-    python = os.environ.get("DEEPSKETCH_PYTHON")
-    if not python:
-        pytest.skip("Set DEEPSKETCH_PYTHON to run real model inference")
-    model = DeepSketchModel(
-        python=python,
-        udf_weights=ROOT_DIR / "data/models/deepsketch/udf_light.pth",
-        ndc_weights=ROOT_DIR / "data/models/deepsketch/ndc_light.pth",
-        device="cpu",
+    assert isinstance(result, VectorizationResultDTO)
+    assert result.request_id is not None
+    assert servicer.requests[0].task_id == "task-42"
+    assert servicer.requests[0].options.refine is True
+    assert servicer.requests[0].options.rdp is False
+    assert result.results == (
+        RegionVectorizationDTO(region_id="0", svg="<svg sketch='0'/>"),
+        RegionVectorizationDTO(region_id="1", svg="<svg sketch='1'/>"),
     )
-    board, boxes = mock_input
-    svgs = model.predict(board, boxes)
-    assert len(svgs) == len(boxes)
-    root = ET.fromstring(svgs[0])
-    assert root.attrib["viewBox"] == "0 0 256 192"
-    assert len(root) > 0
-    ARTIFACTS_DIR.mkdir(parents=True, exist_ok=True)
-    output_path = ARTIFACTS_DIR / f"deepsketch_{board.id}.svg"
-    output_path.write_text(svgs[0], encoding="utf-8")
-    (ARTIFACTS_DIR / f"deepsketch_{board.id}_input.png").write_bytes(board.data)
-    print("Paths:", len(root))
-    print("Output:", output_path)
+    assert result.svgs == ("<svg sketch='0'/>", "<svg sketch='1'/>")
+
+
+def test_deepsketch_rejects_wrong_result_count() -> None:
+    servicer = _FakeDeepSketchServicer(return_wrong_count=True)
+    server, target = _start_server(servicer)
+    boxes = [BoundingBox.from_xyxy(20, 20, 100, 100)]
+    try:
+        with DeepSketchModel(target=target) as model:
+            with pytest.raises(RuntimeError, match="SVGs"):
+                model.predict(Board("board-9", b"png", ".png"), boxes)
+    finally:
+        server.stop(grace=0)

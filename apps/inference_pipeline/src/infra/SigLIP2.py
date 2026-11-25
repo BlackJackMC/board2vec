@@ -1,117 +1,116 @@
-import io
+import os
 from collections.abc import Sequence
-from typing import Literal, overload
 
-import torch
-from PIL import Image, ImageDraw
-from transformers import AutoModel, AutoProcessor, AutoTokenizer
+import grpc
 
+from app.dtos.classification import (
+    ClassificationResultDTO,
+    ClassificationScoresDTO,
+    RegionClassificationDTO,
+)
 from app.interfaces.classification_model import ClassificationModelGateway
+from infra.grpc.generated import siglip2_pb2, siglip2_pb2_grpc
+from infra.grpc.mappers import (
+    from_proto_region_type,
+    to_proto_board,
+    to_proto_bounding_box,
+)
 from packages.domain.bounding_box import BoundingBox
 from packages.domain.entities import Board
-from packages.domain.region_type import RegionType
+
+DEFAULT_CLASSIFICATION_SERVICE_URL = "localhost:50052"
+DEFAULT_MAX_MESSAGE_BYTES = 64 * 1024 * 1024
+
 
 class SigLIP2(ClassificationModelGateway):
-    def __init__(self):
-        self.model_id = "google/siglip2-base-patch16-224"
-        self.device = "cuda" if torch.cuda.is_available() else "cpu"
-        self.tokenizer = AutoTokenizer.from_pretrained(self.model_id)
-        self.processor = AutoProcessor.from_pretrained(self.model_id)
-        self.model = AutoModel.from_pretrained(self.model_id)
-        self.model = self.model.to(self.device)
-        self.model.eval()
-
-        # Should not be hardcoded, but Im too lazy
-        self.prompts = [
-            [
-                "Handwritten words and sentences written with a marker on a whiteboard.",
-                "A close-up of handwritten text, letters, and notes on a whiteboard.",
-                "Handwritten mathematical equations and symbols on a whiteboard.",
+    def __init__(
+        self,
+        target: str | None = None,
+        *,
+        channel: grpc.Channel | None = None,
+        timeout: float = 60.0,
+        max_message_bytes: int = DEFAULT_MAX_MESSAGE_BYTES,
+    ) -> None:
+        self.target = target or os.getenv(
+            "CLASSIFICATION_SERVICE_URL",
+            DEFAULT_CLASSIFICATION_SERVICE_URL,
+        )
+        self.timeout = timeout
+        self._owns_channel = channel is None
+        self._channel = channel or grpc.insecure_channel(
+            self.target,
+            options=[
+                ("grpc.max_send_message_length", max_message_bytes),
+                ("grpc.max_receive_message_length", max_message_bytes),
             ],
-            [
-                "A hand-drawn diagram, illustration, or sketch on a whiteboard.",
-                "A drawing of shapes, arrows, graphs, and geometric figures.",
-                "A hand-drawn flowchart or visual diagram on a whiteboard.",
-            ],
-        ]
-
-        class_embeddings = []
-        with torch.no_grad():
-            for class_prompts in self.prompts:
-                prompt_input = self.tokenizer(
-                    class_prompts,
-                    padding="max_length",
-                    truncation=True,
-                    max_length=64, # SigLIP2 expected token length is 64
-                    return_tensors="pt"
-                ).to(self.device)
-
-                raw_embeddings = self.model.get_text_features(**prompt_input).pooler_output
-                norm_embeddings = raw_embeddings / raw_embeddings.norm(p=2, dim=-1, keepdim=True)
-                mean_embedding = norm_embeddings.mean(dim=0)
-                mean_embedding = mean_embedding / mean_embedding.norm(p=2, dim=-1, keepdim=True)
-                class_embeddings.append(mean_embedding)
-
-            self.prompts_embeddings = torch.stack(class_embeddings, dim=0)
-
-    @overload
-    def predict(
-        self,
-        board: Board,
-        bounding_box: Sequence[BoundingBox],
-        return_probs: Literal[False] = False,
-    ) -> Sequence[RegionType]: ...
-
-    @overload
-    def predict(
-        self,
-        board: Board,
-        bounding_box: Sequence[BoundingBox],
-        return_probs: Literal[True],
-    ) -> tuple[Sequence[RegionType], Sequence[Sequence[float]]]: ...
+        )
+        self._stub = siglip2_pb2_grpc.SigLIP2ServiceStub(self._channel)
 
     def predict(
         self,
         board: Board,
         bounding_box: Sequence[BoundingBox],
-        return_probs: bool = False,
-    ) -> Sequence[RegionType] | tuple[Sequence[RegionType], Sequence[Sequence[float]]]:
+    ) -> ClassificationResultDTO:
         if not bounding_box:
-            return ([], []) if return_probs else []
+            return ClassificationResultDTO(results=())
 
-        board_image = Image.open(io.BytesIO(board.data)).convert("RGB")
+        expected_ids = [str(index) for index in range(len(bounding_box))]
+        request = siglip2_pb2.ClassifyRegionsRequest(
+            board=to_proto_board(board),
+            regions=[
+                siglip2_pb2.Region(
+                    region_id=region_id,
+                    bounding_box=to_proto_bounding_box(box),
+                )
+                for region_id, box in zip(expected_ids, bounding_box, strict=True)
+            ],
+        )
 
-        cropped_images = []
-        for box in bounding_box:
-            mask = Image.new("L", board_image.size, 0)
-            ImageDraw.Draw(mask).polygon(box.corners, fill=255)
-            
-            masked_image = Image.new("RGB", board_image.size, (0, 0, 0))
-            masked_image.paste(board_image, mask=mask)
-            
-            x_coords = [p[0] for p in box.corners]
-            y_coords = [p[1] for p in box.corners]
-            coords = (min(x_coords), min(y_coords), max(x_coords), max(y_coords))
-            
-            cropped_images.append(masked_image.crop(coords))
+        response = self._stub.ClassifyRegions(request, timeout=self.timeout)
+        if len(response.results) != len(bounding_box):
+            raise RuntimeError(
+                f"SigLIP2 returned {len(response.results)} results for {len(bounding_box)} regions"
+            )
 
-        image_input = self.processor(images=cropped_images, return_tensors="pt")
-        pixel_values = image_input.pixel_values.to(self.device)
+        by_region_id: dict[str, RegionClassificationDTO] = {}
+        ordered_fallback: list[RegionClassificationDTO] = []
 
-        with torch.no_grad():
-            raw_image_features = self.model.get_image_features(pixel_values=pixel_values).pooler_output
-            image_embeddings = raw_image_features / raw_image_features.norm(p=2, dim=-1, keepdim=True)
+        for index, item in enumerate(response.results):
+            if not item.HasField("label"):
+                raise RuntimeError(f"SigLIP2 result at index {index} is missing a label")
 
-        cosine_similarities = torch.matmul(image_embeddings, self.prompts_embeddings.T)
+            scores: ClassificationScoresDTO | None = None
+            if item.HasField("scores"):
+                scores = ClassificationScoresDTO(
+                    handwriting=item.scores.handwriting if item.scores.HasField("handwriting") else None,
+                    sketch=item.scores.sketch if item.scores.HasField("sketch") else None,
+                )
 
-        logit_scale = self.model.logit_scale.exp()
-        logit_bias = self.model.logit_bias
-        logits = (cosine_similarities * logit_scale) + logit_bias
+            region_id = item.region_id if item.HasField("region_id") else expected_ids[index]
+            dto = RegionClassificationDTO(
+                region_id=region_id,
+                label=from_proto_region_type(item.label),
+                scores=scores,
+            )
+            ordered_fallback.append(dto)
+            if item.HasField("region_id"):
+                by_region_id[item.region_id] = dto
 
-        probabilities = torch.softmax(logits, dim=-1)
-        predicted_indices = torch.argmax(probabilities, dim=-1)
+        if len(by_region_id) == len(expected_ids) and all(
+            region_id in by_region_id for region_id in expected_ids
+        ):
+            ordered_results = tuple(by_region_id[region_id] for region_id in expected_ids)
+        else:
+            ordered_results = tuple(ordered_fallback)
 
-        regions = [RegionType(idx.item()) for idx in predicted_indices]
-        if return_probs:
-            return regions, probabilities.tolist()
-        return regions
+        return ClassificationResultDTO(results=ordered_results)
+
+    def close(self) -> None:
+        if self._owns_channel:
+            self._channel.close()
+
+    def __enter__(self) -> "SigLIP2":
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb) -> None:
+        self.close()
