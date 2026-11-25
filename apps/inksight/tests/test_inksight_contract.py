@@ -5,7 +5,6 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
 CONTRACT_PATH = REPOSITORY_ROOT / "packages" / "contracts" / "inksight.proto"
 
 EXPECTED_MESSAGES = {
-    "Point",
     "HandwritingRegion",
     "VectorizeRequest",
     "VectorizationResult",
@@ -71,12 +70,19 @@ def test_contract_declares_expected_messages():
     assert messages == EXPECTED_MESSAGES
 
 
-def test_point_schema_is_strict():
-    point = compact(extract_block(load_contract(), "message", "Point"))
+def test_shared_bounding_box_schema():
+    assert 'import "common.proto";' in load_contract()
 
+    common_path = CONTRACT_PATH.with_name("common.proto")
+    common = common_path.read_text(encoding="utf-8")
+    assert "package common.v1;" in common
+
+    point = compact(extract_block(common, "message", "Point"))
     assert "double x = 1;" in point
     assert "double y = 2;" in point
 
+    box = compact(extract_block(common, "message", "BoundingBox"))
+    assert "repeated Point corners = 1;" in box
 
 def test_handwriting_region_schema_is_strict():
     region = compact(
@@ -84,7 +90,7 @@ def test_handwriting_region_schema_is_strict():
     )
 
     assert "string region_id = 1;" in region
-    assert "repeated Point corners = 2;" in region
+    assert "common.v1.BoundingBox bounding_box = 2;" in region
 
 
 def test_request_uses_image_id_without_embedding_image_data():
