@@ -1,158 +1,119 @@
-import base64
-from copy import deepcopy
-from pathlib import Path
-import unittest
+import common_pb2
+import pytest
+import siglip2_pb2
+from google.protobuf.descriptor import FieldDescriptor
 
-from jsonschema import Draft7Validator, ValidationError
-import yaml
 
-ROOT = Path(__file__).resolve().parents[3]
-CONTRACT = ROOT / "packages/contracts/siglip2.yml"
-IMAGE = base64.b64encode(
-    bytes.fromhex(
-        "89504e470d0a1a0a0000000d4948445200000008000000080800000000e164e157"
-        "0000001249444154789c63f8ffff3f030388a08c0100b9e22fd1707ed1"
-        "0000000049454e44ae426082"
-    )
-).decode()
-REQUEST = {
-    "image": {"format": "IMAGE_FORMAT_PNG", "data": IMAGE},
-    "regions": [
-        {"region_id": "0", "box": {"x": 0.0, "y": 0.0, "w": 3.5, "h": 7.0}},
-        {"region_id": "1", "box": {"x": 4.0, "y": 0.0, "w": 3.0, "h": 7.0}},
+@pytest.mark.parametrize(
+    "message, expected",
+    [
+        (siglip2_pb2.ClassifyRegionsRequest, {"board": 1, "regions": 2}),
+        (siglip2_pb2.ClassifyRegionsResponse, {"results": 1}),
+        (siglip2_pb2.Region, {"region_id": 1, "bounding_box": 2}),
+        (siglip2_pb2.RegionClassification, {"region_id": 1, "label": 2, "scores": 3}),
+        (siglip2_pb2.ClassScores, {"handwriting": 1, "sketch": 2}),
     ],
-}
-RESPONSE = {"results": [
-    {"region_id": "0", "label": "REGION_TYPE_HANDWRITING",
-     "scores": {"handwriting": 0.9, "sketch": 0.1}},
-    {"region_id": "1", "label": "REGION_TYPE_SKETCH",
-     "scores": {"handwriting": 0.1, "sketch": 0.9}},
-]}
+)
+def test_message_field_names_and_numbers(message: type, expected: dict[str, int]) -> None:
+    assert {field.name: field.number for field in message.DESCRIPTOR.fields} == expected
 
 
-class SigLIP2ContractTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.doc = yaml.safe_load(CONTRACT.read_text())
+def test_request_uses_shared_board_and_bounding_box_types() -> None:
+    request = siglip2_pb2.ClassifyRegionsRequest.DESCRIPTOR
+    region = siglip2_pb2.Region.DESCRIPTOR
 
-    def validate(self, name, payload):
-        Draft7Validator(
-            {"$ref": f"#/components/schemas/{name}", "components": self.doc["components"]},
-            format_checker=Draft7Validator.FORMAT_CHECKER,
-        ).validate(payload)
+    assert request.fields_by_name["board"].message_type.full_name == "common.v1.Board"
+    assert region.fields_by_name["bounding_box"].message_type.full_name == "common.v1.BoundingBox"
+    assert request.fields_by_name["regions"].is_repeated
+    assert siglip2_pb2.ClassifyRegionsResponse.DESCRIPTOR.fields_by_name["results"].is_repeated
+    assert common_pb2.Board.DESCRIPTOR.fields_by_name["data"].type == FieldDescriptor.TYPE_BYTES
+    assert common_pb2.BoundingBox.DESCRIPTOR.fields_by_name["corners"].is_repeated
 
-    def test_unary_operation_references_resolve(self):
-        self.assertEqual(self.doc["protocol"], "grpc")
-        self.assertTrue((CONTRACT.parent / self.doc["contract"]).is_file())
-        operation = self.doc["operations"]["classifyRegions"]
-        self.assertEqual(operation["method"], "ClassifyRegions")
-        self.assertEqual(operation["type"], "unary")
 
-        def walk(value):
-            if isinstance(value, dict):
-                if "$ref" in value:
-                    target = self.doc
-                    for part in value["$ref"].removeprefix("#/").split("/"):
-                        target = target[part]
-                for child in value.values():
-                    walk(child)
-            elif isinstance(value, list):
-                for child in value:
-                    walk(child)
+def test_label_uses_exactly_two_shared_enum_values() -> None:
+    field = siglip2_pb2.RegionClassification.DESCRIPTOR.fields_by_name["label"]
 
-        walk(self.doc)
+    assert field.enum_type.full_name == "common.v1.RegionType"
+    assert dict(common_pb2.RegionType.items()) == {
+        "REGION_TYPE_HANDWRITING": 0,
+        "REGION_TYPE_SKETCH": 1,
+    }
 
-    def test_schemas_are_strict_and_bounded(self):
-        for name, schema in self.doc["components"]["schemas"].items():
-            with self.subTest(schema=name):
-                Draft7Validator.check_schema(schema)
-                if schema["type"] == "object":
-                    self.assertFalse(schema["additionalProperties"])
-                    self.assertEqual(set(schema["required"]), set(schema["properties"]))
-                    fields = schema["properties"].values()
-                else:
-                    fields = [schema]
-                for field in fields:
-                    if "$ref" in field:
-                        continue
-                    if field["type"] == "string":
-                        for key in ("format", "minLength", "maxLength"):
-                            self.assertIn(key, field)
-                    if field["type"] == "array":
-                        for key in ("minItems", "maxItems"):
-                            self.assertIn(key, field)
 
-    def test_valid_request_and_response(self):
-        self.validate("ClassifyRegionsRequest", REQUEST)
-        self.validate("ClassifyRegionsResponse", RESPONSE)
-        self.assertTrue(base64.b64decode(IMAGE, validate=True).startswith(b"\x89PNG"))
+def test_optional_scalar_presence_distinguishes_missing_from_zero() -> None:
+    result = siglip2_pb2.RegionClassification()
+    assert not result.HasField("region_id")
+    assert not result.HasField("label")
+    assert not result.HasField("scores")
 
-    def test_invalid_inputs(self):
-        cases = [
-            ("image", None), ("regions", []), ("regions", REQUEST["regions"] * 33),
-        ]
-        for field, value in cases:
-            invalid = deepcopy(REQUEST)
-            invalid[field] = value
-            with self.subTest(field=field), self.assertRaises(ValidationError):
-                self.validate("ClassifyRegionsRequest", invalid)
+    result.region_id = ""
+    result.label = common_pb2.REGION_TYPE_HANDWRITING
+    result.scores.handwriting = 0.0
+    result.scores.sketch = 1.0
+    restored = siglip2_pb2.RegionClassification.FromString(result.SerializeToString())
 
-        for field, value in (
-            ("data", ""), ("data", "not base64"), ("format", "IMAGE_FORMAT_UNSPECIFIED"),
-        ):
-            invalid = deepcopy(REQUEST)
-            invalid["image"][field] = value
-            with self.subTest(field=field, value=value), self.assertRaises(ValidationError):
-                self.validate("ClassifyRegionsRequest", invalid)
+    assert restored.HasField("region_id")
+    assert restored.HasField("label")
+    assert restored.label == 0
+    assert restored.HasField("scores")
+    assert restored.scores.HasField("handwriting")
+    assert restored.scores.handwriting == 0.0
 
-    def test_invalid_regions(self):
-        for field, value in (("x", -4097), ("y", 4097), ("w", 0), ("h", -1)):
-            invalid = deepcopy(REQUEST)
-            invalid["regions"][0]["box"][field] = value
-            with self.subTest(field=field), self.assertRaises(ValidationError):
-                self.validate("ClassifyRegionsRequest", invalid)
-        for region_id in ("", "has spaces", "x" * 65):
-            invalid = deepcopy(REQUEST)
-            invalid["regions"][0]["region_id"] = region_id
-            with self.subTest(region_id=region_id), self.assertRaises(ValidationError):
-                self.validate("ClassifyRegionsRequest", invalid)
 
-    def test_required_fields_and_unknown_properties(self):
-        for name, example in (("ClassifyRegionsRequest", REQUEST),
-                              ("ClassifyRegionsResponse", RESPONSE)):
-            for field in example:
-                invalid = deepcopy(example)
-                del invalid[field]
-                with self.subTest(message=name, missing=field), self.assertRaises(ValidationError):
-                    self.validate(name, invalid)
-            invalid = deepcopy(example)
-            invalid["unexpected"] = True
-            with self.assertRaises(ValidationError):
-                self.validate(name, invalid)
+def test_request_binary_round_trip_preserves_image_and_corner_order() -> None:
+    request = siglip2_pb2.ClassifyRegionsRequest()
+    request.board.data = b"\x89PNG\r\n\x1a\n\x00\xff"
+    request.board.extension = "png"
+    assert not request.board.HasField("id")
+    corners = [(0.0, 0.0), (12.0, 2.0), (10.0, 15.0), (0.0, 12.0)]
+    for region_id in ("r2", "r1"):
+        region = request.regions.add(region_id=region_id)
+        for x, y in corners:
+            region.bounding_box.corners.add(x=x, y=y)
 
-    def test_invalid_labels_and_scores(self):
-        for label in (None, 0, 99, "UNKNOWN", "REGION_TYPE_UNSPECIFIED"):
-            invalid = deepcopy(RESPONSE)
-            if label is None:
-                del invalid["results"][0]["label"]
-            else:
-                invalid["results"][0]["label"] = label
-            with self.subTest(label=label), self.assertRaises(ValidationError):
-                self.validate("ClassifyRegionsResponse", invalid)
-        for scores in ({"handwriting": 0.5}, {"handwriting": -0.1, "sketch": 1.1}):
-            invalid = deepcopy(RESPONSE)
-            invalid["results"][0]["scores"] = scores
-            with self.subTest(scores=scores), self.assertRaises(ValidationError):
-                self.validate("ClassifyRegionsResponse", invalid)
+    restored = siglip2_pb2.ClassifyRegionsRequest.FromString(request.SerializeToString())
 
-    def test_statuses_are_explicit(self):
-        statuses = self.doc["operations"]["classifyRegions"]["statuses"]
-        self.assertEqual(set(statuses), {
-            "OK", "INVALID_ARGUMENT", "RESOURCE_EXHAUSTED", "DEADLINE_EXCEEDED",
-            "CANCELLED", "UNAVAILABLE", "INTERNAL",
-        })
+    assert restored == request
+    assert restored.HasField("board")
+    assert not restored.board.HasField("id")
+    assert [region.region_id for region in restored.regions] == ["r2", "r1"]
+    assert [(point.x, point.y) for point in restored.regions[0].bounding_box.corners] == corners
 
-    def test_contract_files_have_no_comments(self):
-        for path in (CONTRACT, CONTRACT.with_suffix(".proto")):
-            for line in path.read_text().splitlines():
-                self.assertFalse(line.lstrip().startswith(("#", "//", "/*")))
+
+def test_response_binary_round_trip_preserves_ids_labels_and_scores() -> None:
+    response = siglip2_pb2.ClassifyRegionsResponse()
+    for region_id, label in (
+        ("r2", common_pb2.REGION_TYPE_SKETCH),
+        ("r1", common_pb2.REGION_TYPE_HANDWRITING),
+    ):
+        result = response.results.add(region_id=region_id, label=label)
+        result.scores.handwriting = 1.0 - label
+        result.scores.sketch = float(label)
+
+    restored = siglip2_pb2.ClassifyRegionsResponse.FromString(response.SerializeToString())
+
+    assert restored == response
+    assert [result.region_id for result in restored.results] == ["r2", "r1"]
+    assert all(result.HasField("label") for result in restored.results)
+    assert restored.results[0].scores.HasField("handwriting")
+    assert restored.results[0].scores.handwriting == 0.0
+
+
+def test_unknown_enum_values_require_application_validation() -> None:
+    result = siglip2_pb2.RegionClassification(label=99)
+
+    restored = siglip2_pb2.RegionClassification.FromString(result.SerializeToString())
+
+    assert restored.label == 99
+    assert restored.label not in common_pb2.RegionType.values()
+
+
+def test_empty_repeated_fields_and_absent_message_fields_are_preserved() -> None:
+    request = siglip2_pb2.ClassifyRegionsRequest()
+    region = siglip2_pb2.Region()
+
+    assert not request.HasField("board")
+    assert list(request.regions) == []
+    assert not region.HasField("bounding_box")
+    assert not region.HasField("region_id")
+    assert list(siglip2_pb2.ClassifyRegionsResponse().results) == []
