@@ -3,7 +3,7 @@ from xml.etree import ElementTree as ET
 
 from app.interfaces.classification_model import ClassificationModelGateway
 from app.interfaces.detection_model import DetectionModelGateway
-from app.interfaces.rectify_board import BoardRectifierGateway  # Weird name
+from app.interfaces.rectify_board import BoardRectifierGateway
 from app.interfaces.svg_model import SvgModelGateway
 from packages.domain.bounding_box import BoundingBox
 from packages.domain.entities import Board
@@ -21,7 +21,6 @@ class VectorizeBoardUseCase:
         classifier: ClassificationModelGateway,
         vectorizers: Mapping[RegionType, SvgModelGateway],
     ) -> None:
-        # Weird convention
         self._rectifier = rectifier
         self._detector = detector
         self._classifier = classifier
@@ -31,27 +30,34 @@ class VectorizeBoardUseCase:
         self,
         board: Board,
         polygon: BoundingBox,
+        *,
+        task_id: str | None = None,
     ) -> str:
-        
-        board, size = self._rectifier.rectify(board=board, bounding_box=polygon)
-        
-        boxes = self._detector.predict(board=board)
-        
-        if not boxes:
-            return _compose_board_svg(size, []) # Wtf why helper function
+        rectified = self._rectifier.rectify(board=board, bounding_box=polygon)
 
-        labels = self._classifier.predict(board, boxes)
-        region_svgs = self._vectorize_regions(board, boxes, labels)
-        
-        # Still missing one step
-        
-        return _compose_board_svg(size, region_svgs)
+        detection = self._detector.predict(board=rectified.board)
+        if not detection.boxes:
+            flat_svg = _compose_board_svg(rectified.size, [])
+        else:
+            classification = self._classifier.predict(rectified.board, detection.boxes)
+            region_svgs = self._vectorize_regions(
+                rectified.board,
+                detection.boxes,
+                classification.labels,
+                task_id=task_id,
+            )
+            flat_svg = _compose_board_svg(rectified.size, region_svgs)
+
+        derectified = self._rectifier.derectify(svg=flat_svg, rectification=rectified)
+        return derectified.svg
 
     def _vectorize_regions(
         self,
         board: Board,
         boxes: Sequence[BoundingBox],
         labels: Sequence[RegionType],
+        *,
+        task_id: str | None = None,
     ) -> list[str]:
         regions_by_type: dict[RegionType, list[tuple[int, BoundingBox]]] = {}
         for index, (box, label) in enumerate(zip(boxes, labels, strict=True)):
@@ -61,17 +67,17 @@ class VectorizeBoardUseCase:
         for label, regions in regions_by_type.items():
             vectorizer = self._vectorizers[label]
             region_boxes = [box for _, box in regions]
-            svgs = vectorizer.predict(board, region_boxes)
+            vectorization = vectorizer.predict(board, region_boxes, task_id=task_id)
 
-            for (index, _), svg in zip(regions, svgs, strict=True):
+            for (index, _), svg in zip(regions, vectorization.svgs, strict=True):
                 svg_by_index[index] = svg
 
         return [svg_by_index[index] for index in range(len(boxes))]
 
 
 def _compose_board_svg(
-    size: tuple[int, int], 
-    region_svgs: Sequence[str]
+    size: tuple[int, int],
+    region_svgs: Sequence[str],
 ) -> str:
     width, height = size
     root = ET.Element(
