@@ -1,11 +1,12 @@
 [tool.pytest.ini_options]
-pythonpath = ["src", ".", "../.."]
+pythonpath = ["src", "generated", ".", "../.."]
 testpaths = ["tests"]
 addopts = "--import-mode=importlib"
 
 [tool.pyright]
-extraPaths = ["src", ".", "../.."]
+extraPaths = ["src", "generated", ".", "../.."]
 
 [tool.ruff]
 extend = "../../pyproject.toml"
 src = ["src", ".", "../.."]
+extend-exclude = ["generated"]
