@@ -1,0 +1,16 @@
+# Keep the repo-root build context limited to InkSight and its shared Python code.
+**
+!apps/
+!apps/inksight/
+!apps/inksight/requirements.txt
+!apps/inksight/src/
+!apps/inksight/src/**
+!packages/
+!packages/domain/
+!packages/domain/**
+!packages/contracts/
+!packages/contracts/generated/
+!packages/contracts/generated/**
+**/__pycache__/
+**/*.pyc
+**/*.pyo

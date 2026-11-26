@@ -65,29 +65,9 @@ services:
       timeout: 5s
       retries: 5
       start_period: 10s
-  inksight:
-    build:
-      context: .
-      dockerfile: apps/inksight/Dockerfile
-    depends_on:
-      cdn:
-        condition: service_healthy
-    environment:
-      CDN_ENDPOINT: http://cdn:3900
-      CDN_REGION: ${CDN_REGION:-garage}
-      CDN_BUCKET: ${CDN_BUCKET:-board2vec}
-      CDN_ACCESS_KEY: ${CDN_ACCESS_KEY}
-      CDN_SECRET_KEY: ${CDN_SECRET_KEY}
-      INKSIGHT_PORT: "50053"
-      INKSIGHT_MODEL_PATH: ${INKSIGHT_MODEL_PATH:-Derendering/InkSight-Small-p}
-    ports:
-      - "127.0.0.1:50053:50053"
-    volumes:
-      - inksight_model_cache:/model-cache
 
 volumes:
   mongodb_data:
   rabbitmq_data:
   cdn_meta:
   cdn_data:
-  inksight_model_cache:
