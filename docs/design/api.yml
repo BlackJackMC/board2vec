@@ -111,12 +111,12 @@ paths:
     post:
       tags: [Boards]
       operationId: startBoardProcessing
-      summary: Start asynchronous processing for an uploaded board
+      summary: Publish an event to start processing an uploaded board
       parameters:
         - $ref: '#/components/parameters/BoardId'
       responses:
         '202':
-          description: Processing request accepted by the inference pipeline.
+          description: Board-uploaded event accepted by RabbitMQ.
           content:
             application/json:
               schema:
@@ -130,7 +130,7 @@ paths:
         '500':
           $ref: '#/components/responses/InternalServerError'
         '503':
-          $ref: '#/components/responses/PipelineUnavailable'
+          $ref: '#/components/responses/MessageBrokerUnavailable'
 
   /boards/{boardId}/download:
     post:
@@ -366,8 +366,8 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/ProblemDetails'
-    PipelineUnavailable:
-      description: The inference pipeline is unavailable or has not been configured.
+    MessageBrokerUnavailable:
+      description: The board-uploaded event could not be published to RabbitMQ.
       content:
         application/problem+json:
           schema:

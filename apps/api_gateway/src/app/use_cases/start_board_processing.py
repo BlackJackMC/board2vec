@@ -3,7 +3,7 @@ from __future__ import annotations
 from uuid import uuid4
 
 from app.ports.board_repository import BoardRepositoryPort
-from app.ports.inference_pipeline import InferencePipelinePort
+from app.ports.board_event_publisher import BoardEventPublisherPort
 
 
 class BoardNotFoundError(LookupError):
@@ -15,9 +15,9 @@ class BoardNotReadyError(ValueError):
 
 
 class StartBoardProcessing:
-    def __init__(self, repository: BoardRepositoryPort, pipeline: InferencePipelinePort) -> None:
+    def __init__(self, repository: BoardRepositoryPort, publisher: BoardEventPublisherPort) -> None:
         self._repository = repository
-        self._pipeline = pipeline
+        self._publisher = publisher
 
     def execute(self, board_id: str) -> str:
         if not board_id:
@@ -29,6 +29,7 @@ class StartBoardProcessing:
         if board.status != "pending":
             raise BoardNotReadyError("Board is not waiting to be processed.")
 
-        task_id = self._pipeline.process_board(board_id, str(uuid4()))
+        trace_id = str(uuid4())
+        self._publisher.publish_board_uploaded(board_id, trace_id)
         board.status = "processing"
-        return task_id
+        return trace_id
