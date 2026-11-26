@@ -317,3 +317,89 @@ def test_rpc_checks_total_crop_budget_before_masks_and_classifier(
         assert "Batch crop area" in caught.value.details()
         create_mask.assert_not_called()
         classifier.predict.assert_not_called()
+
+
+@pytest.mark.parametrize("cancelled", [False, True])
+def test_request_ending_during_region_validation_does_not_enter_use_case(
+    cancelled, monkeypatch, request_message
+) -> None:
+    context = Mock(spec=grpc.ServicerContext)
+    context.time_remaining.return_value = 5.0
+    context.is_active.return_value = True
+    context.abort.side_effect = lambda code, _: (_ for _ in ()).throw(Aborted(code))
+
+    def request_ends_during_regions(*_):
+        if cancelled:
+            context.is_active.return_value = False
+        else:
+            context.time_remaining.return_value = 0.0
+
+    monkeypatch.setattr("infra.grpc.server.validate_regions", request_ends_during_regions)
+    use_case = Mock(spec=ClassifyRegions)
+    expected = grpc.StatusCode.CANCELLED if cancelled else grpc.StatusCode.DEADLINE_EXCEEDED
+    with pytest.raises(Aborted) as caught:
+        SigLIP2Servicer(use_case).ClassifyRegions(request_message, context)
+
+    assert caught.value.code == expected
+    # The abort must propagate once, rather than being caught and changed to INTERNAL.
+    context.abort.assert_called_once()
+    use_case.classify.assert_not_called()
+
+
+@pytest.mark.parametrize("cancelled", [False, True])
+def test_rpc_ending_during_region_validation_skips_model_and_releases_slot(
+    cancelled, monkeypatch, request_message, classifier
+) -> None:
+    from infra.grpc import server as module
+
+    entered = threading.Event()
+    release = threading.Event()
+    request_ended = threading.Event()
+    handler_finished = threading.Event()
+    original_validate = module.validate_regions
+    original_handler = module.SigLIP2Servicer.ClassifyRegions
+
+    def blocking_validation(request, size):
+        entered.set()
+        assert release.wait(timeout=5)
+        original_validate(request, size)
+
+    def tracked_handler(self, request, context):
+        context.add_callback(request_ended.set)
+        try:
+            return original_handler(self, request, context)
+        finally:
+            handler_finished.set()
+
+    monkeypatch.setattr(module, "validate_regions", blocking_validation)
+    monkeypatch.setattr(module.SigLIP2Servicer, "ClassifyRegions", tracked_handler)
+    server = SigLIP2Server(
+        ClassifyRegionsUseCase(classifier), ServerConfig(port=0, shutdown_grace_seconds=0)
+    )
+    server.start()
+    try:
+        with grpc.insecure_channel(f"127.0.0.1:{server.port}") as channel:
+            grpc.channel_ready_future(channel).result(timeout=5)
+            stub = siglip2_pb2_grpc.SigLIP2ServiceStub(channel)
+            future = stub.ClassifyRegions.future(request_message, timeout=5 if cancelled else 1)
+            assert entered.wait(timeout=3)
+            if cancelled:
+                assert future.cancel()
+                with pytest.raises(grpc.FutureCancelledError):
+                    future.result(timeout=3)
+            else:
+                with pytest.raises(grpc.RpcError) as caught:
+                    future.result(timeout=3)
+                assert caught.value.code() == grpc.StatusCode.DEADLINE_EXCEEDED
+            assert request_ended.wait(timeout=3)
+            release.set()
+            assert handler_finished.wait(timeout=3)
+            classifier.predict.assert_not_called()
+
+            # The abandoned request must not retain the only inference slot.
+            response = stub.ClassifyRegions(request_message, timeout=5)
+            assert len(response.results) == 2
+            classifier.predict.assert_called_once()
+    finally:
+        release.set()
+        server.stop()
