@@ -1,13 +1,15 @@
-from uuid import UUID
 from types import SimpleNamespace
+from uuid import UUID
 
 import pytest
 from starlette.exceptions import HTTPException
 
+from app.ports.board_event_publisher import BoardEventPublishError
 from infra.memory_repository import board_repository
+from infra.rabbitmq_board_event_publisher import RabbitMQBoardEventPublisher
 from presentation.main import (
     app,
-    configure_pipeline_client,
+    configure_board_event_publisher,
     PresignRequest,
     UpdateBoardStatusRequest,
     create_board_download,
@@ -21,8 +23,7 @@ from presentation.main import (
 
 def setup_function() -> None:
     board_repository.clear()
-    app.state.pipeline_client = None
-    app.state.start_board_processing = None
+    configure_board_event_publisher(RabbitMQBoardEventPublisher())
 
 
 def test_welcome_returns_message() -> None:
@@ -85,27 +86,43 @@ def test_unknown_status_does_not_change_board() -> None:
 
 
 def test_process_endpoint_calls_pipeline_and_updates_status() -> None:
-    class FakePipelineClient:
-        def process_board(self, board_id: str, trace_id: str) -> str:
+    class FakeBoardEventPublisher:
+        def __init__(self) -> None:
+            self.published: tuple[str, str] | None = None
+
+        def publish_board_uploaded(self, board_id: str, trace_id: str) -> None:
             assert board_id == expected_board_id
-            assert trace_id
-            return "adfc3e53-7e16-4cbe-beb0-3b412d3bf618"
+            self.published = (board_id, trace_id)
 
     upload = create_board_upload(
         PresignRequest(filename="board.jpg", content_type="image/jpeg", size_bytes=10)
     )
     expected_board_id = str(upload["image_id"])
 
-    with pytest.raises(HTTPException) as unavailable:
-        request_board_processing(UUID(expected_board_id), SimpleNamespace(app=app))
-    assert unavailable.value.status_code == 503
-
-    configure_pipeline_client(FakePipelineClient())
+    publisher = FakeBoardEventPublisher()
+    configure_board_event_publisher(publisher)
 
     result = request_board_processing(UUID(expected_board_id), SimpleNamespace(app=app))
 
-    assert result == {
-        "task_id": "adfc3e53-7e16-4cbe-beb0-3b412d3bf618",
-        "status": "processing",
-    }
+    assert result["task_id"] == publisher.published[1]
+    assert result["status"] == "processing"
+    assert publisher.published[0] == expected_board_id
     assert get_board_status(UUID(expected_board_id))["status"] == "processing"
+
+
+def test_process_endpoint_keeps_pending_status_when_broker_fails() -> None:
+    class FailingPublisher:
+        def publish_board_uploaded(self, board_id: str, trace_id: str) -> None:
+            raise BoardEventPublishError("broker unavailable")
+
+    upload = create_board_upload(
+        PresignRequest(filename="board.jpg", content_type="image/jpeg", size_bytes=10)
+    )
+    board_id = UUID(str(upload["image_id"]))
+    configure_board_event_publisher(FailingPublisher())
+
+    with pytest.raises(HTTPException) as unavailable:
+        request_board_processing(board_id, SimpleNamespace(app=app))
+
+    assert unavailable.value.status_code == 503
+    assert get_board_status(board_id)["status"] == "pending"

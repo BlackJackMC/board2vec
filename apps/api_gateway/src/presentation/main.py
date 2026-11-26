@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from contextlib import asynccontextmanager
-import os
 from uuid import UUID, uuid4
 
 from fastapi import FastAPI, Request
@@ -11,14 +9,14 @@ from pydantic import BaseModel, ConfigDict, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.ports.board_repository import BoardRepositoryPort
-from app.ports.inference_pipeline import InferencePipelineError, InferencePipelinePort
+from app.ports.board_event_publisher import BoardEventPublishError, BoardEventPublisherPort
 from app.use_cases.start_board_processing import (
     BoardNotFoundError,
     BoardNotReadyError,
     StartBoardProcessing,
 )
-from infra.grpc_pipeline_client import GrpcPipelineClient
 from infra.memory_repository import board_repository as memory_board_repository
+from infra.rabbitmq_board_event_publisher import RabbitMQBoardEventPublisher
 
 board_repository: BoardRepositoryPort = memory_board_repository
 
@@ -38,36 +36,18 @@ class UpdateBoardStatusRequest(StrictModel):
     result_url: str | None = None
 
 
-@asynccontextmanager
-async def lifespan(application: FastAPI):
-    yield
-    client = getattr(application.state, "pipeline_client", None)
-    close = getattr(client, "close", None)
-    if close is not None:
-        close()
-
-
-app = FastAPI(title="Board2Vec API", version="1.0.0-alpha", lifespan=lifespan)
-app.state.pipeline_client = None
-app.state.start_board_processing = None
+app = FastAPI(title="Board2Vec API", version="1.0.0-alpha")
+app.state.board_event_publisher = RabbitMQBoardEventPublisher()
+app.state.start_board_processing = StartBoardProcessing(
+    board_repository,
+    app.state.board_event_publisher,
+)
 ALLOWED_STATUSES = {"pending", "processing", "completed", "failed", "canceled"}
 
 
-def configure_pipeline_client(
-    client: InferencePipelinePort | None = None,
-    *,
-    target: str | None = None,
-) -> None:
-    if client is None:
-        if not target:
-            raise ValueError("Provide a pipeline client or gRPC target")
-        client = GrpcPipelineClient.connect(target)
-    previous_client = app.state.pipeline_client
-    close = getattr(previous_client, "close", None)
-    if close is not None and previous_client is not client:
-        close()
-    app.state.pipeline_client = client
-    app.state.start_board_processing = StartBoardProcessing(board_repository, client)
+def configure_board_event_publisher(publisher: BoardEventPublisherPort) -> None:
+    app.state.board_event_publisher = publisher
+    app.state.start_board_processing = StartBoardProcessing(board_repository, publisher)
 
 
 def problem(status: int, title: str, detail: str, instance: str) -> JSONResponse:
@@ -138,7 +118,7 @@ def request_board_processing(board_id: UUID, request: Request) -> dict[str, str]
     if use_case is None:
         raise StarletteHTTPException(
             status_code=503,
-            detail="Inference pipeline gRPC client is not configured.",
+            detail="Board event publisher is not configured.",
         )
 
     try:
@@ -147,7 +127,7 @@ def request_board_processing(board_id: UUID, request: Request) -> dict[str, str]
         raise StarletteHTTPException(status_code=404, detail=str(error)) from error
     except BoardNotReadyError as error:
         raise StarletteHTTPException(status_code=409, detail=str(error)) from error
-    except InferencePipelineError as error:
+    except BoardEventPublishError as error:
         raise StarletteHTTPException(status_code=503, detail=str(error)) from error
 
     return {"task_id": task_id, "status": "processing"}
@@ -184,6 +164,3 @@ def create_board_download(board_id: UUID) -> dict[str, object]:
     }
 
 
-_pipeline_target = os.getenv("INFERENCE_PIPELINE_GRPC_TARGET")
-if _pipeline_target:
-    configure_pipeline_client(target=_pipeline_target)
