@@ -1,0 +1,3 @@
+# AI policy
+
+The usage of AI is allowed except for things that will be read by human, such as Pull Request, issues, ADR, comments, etc. You are fully responsible for every single character of your commit. You must be able to understand and explain every line of code during code review. If you PR a code that you did not personally run, test, or understand, your PR will be terminated immediately. Do not feed any environment variable to AI.

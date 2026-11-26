@@ -1,72 +1,64 @@
-import io
-from collections.abc import Sequence
-from pathlib import Path
+from concurrent import futures
 
+import grpc
 import pytest
-from PIL import Image, ImageDraw
 
+from app.dtos.detection import DetectionResultDTO
 from infra.craft import CraftDetector
+from infra.grpc.generated import common_pb2, craft_pb2, craft_pb2_grpc
 from packages.domain.bounding_box import BoundingBox
 from packages.domain.entities import Board
-from tests.shared.mocks.detection_input import get_mock_detection_input
-
-ROOT_DIR = Path(__file__).resolve().parents[3]
-ARTIFACTS_DIR = ROOT_DIR / "tests" / "artifacts"
 
 
-def visualize_predictions(
-    board: Board,
-    bounding_boxes: Sequence[BoundingBox],
-    output_path: Path,
-) -> None:
-    image_data = io.BytesIO(board.data)
-    image = Image.open(image_data)
-    image = image.convert("RGB")
-    draw = ImageDraw.Draw(image)
+class _FakeCraftServicer(craft_pb2_grpc.CraftDetectionServiceServicer):
+    def __init__(self) -> None:
+        self.received_image_ids: list[str] = []
 
-    for index, box in enumerate(bounding_boxes):
-        points = list(box.corners)
-        points.append(points[0])
-        draw.line(points, fill=(0, 180, 0), width=3)
-
-        position = box.corners[0]
-        draw.text(position, str(index), fill=(220, 50, 0))
-
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    image.save(output_path)
+    def Detect(self, request, context):
+        self.received_image_ids.append(request.image_id)
+        return craft_pb2.DetectResponse(
+            boxes=[
+                common_pb2.BoundingBox(
+                    corners=[
+                        common_pb2.Point(x=10, y=20),
+                        common_pb2.Point(x=110, y=20),
+                        common_pb2.Point(x=110, y=80),
+                        common_pb2.Point(x=10, y=80),
+                    ]
+                )
+            ]
+        )
 
 
 @pytest.fixture
-def mock_input() -> Board:
-    return get_mock_detection_input(video_id="vid_0009", frame_id="99090")
+def craft_server():
+    servicer = _FakeCraftServicer()
+    server = grpc.server(futures.ThreadPoolExecutor(max_workers=2))
+    craft_pb2_grpc.add_CraftDetectionServiceServicer_to_server(servicer, server)
+    port = server.add_insecure_port("127.0.0.1:0")
+    server.start()
+    try:
+        yield f"127.0.0.1:{port}", servicer
+    finally:
+        server.stop(grace=0)
 
 
-@pytest.fixture
-def model() -> CraftDetector:
-    python_path = ROOT_DIR / ".venv-craft" / "Scripts" / "python.exe"
-    weights_path = ROOT_DIR / "data" / "models" / "craft" / "craft_mlt_25k.pth"
+def test_craft_predict_returns_detection_dto(craft_server) -> None:
+    target, servicer = craft_server
+    board = Board(id="board-123", data=b"png-bytes", extension=".png")
 
-    return CraftDetector(
-        python=python_path,
-        weights=weights_path,
-        device="cpu",
-    )
+    with CraftDetector(target=target) as detector:
+        result = detector.predict(board)
+
+    assert isinstance(result, DetectionResultDTO)
+    assert servicer.received_image_ids == ["board-123"]
+    assert result.boxes == (BoundingBox.from_xyxy(10, 20, 110, 80),)
 
 
-def test_craft_predict_returns_bounding_boxes(
-    model: CraftDetector,
-    mock_input: Board,
-) -> None:
-    board = mock_input
-    bounding_boxes = model.predict(board)
+def test_craft_predict_requires_board_id(craft_server) -> None:
+    target, _ = craft_server
+    board = Board(id=None, data=b"png-bytes", extension=".png")
 
-    assert len(bounding_boxes) > 0
-    for box in bounding_boxes:
-        assert isinstance(box, BoundingBox)
-        assert len(box.corners) == 4
-
-    output_path = ARTIFACTS_DIR / f"craft_{board.id}.png"
-    visualize_predictions(board, bounding_boxes, output_path)
-
-    print("Detected boxes:", len(bounding_boxes))
-    print("Output:", output_path)
+    with CraftDetector(target=target) as detector:
+        with pytest.raises(ValueError, match="Board id"):
+            detector.predict(board)

@@ -1,6 +1,9 @@
 [tool.pytest.ini_options]
 pythonpath = ["src", ".", "../.."]
 testpaths = ["tests"]
+markers = [
+    "integration: integration tests against live gRPC services or real dataset files",
+]
 
 [tool.pyright]
 extraPaths = ["src", ".", "../.."]
