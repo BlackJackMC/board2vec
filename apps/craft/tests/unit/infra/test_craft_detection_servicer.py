@@ -1,8 +1,8 @@
 from unittest.mock import Mock
 
-import craft_pb2
 import grpc
 
+import craft_pb2
 from app.use_cases.detect_regions import DetectRegions
 from infra.grpc.craft_detection_servicer import CraftDetectionServicer
 from packages.domain.bounding_box import BoundingBox

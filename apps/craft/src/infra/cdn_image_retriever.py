@@ -1,6 +1,7 @@
 import os
 
 import boto3
+
 from app.interfaces.image_retriever import ImageRetrieverGateway
 from packages.domain.entities import Board
 

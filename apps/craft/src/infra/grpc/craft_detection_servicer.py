@@ -1,7 +1,7 @@
-import craft_pb2
-import craft_pb2_grpc
 import grpc
 
+import craft_pb2
+import craft_pb2_grpc
 from app.use_cases.detect_regions import DetectRegions
 
 

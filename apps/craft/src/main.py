@@ -1,16 +1,19 @@
 import os
 from concurrent import futures
 
-import craft_pb2_grpc
 import grpc
+
+import craft_pb2_grpc
 from app.use_cases.detect_regions import DetectRegions
 from infra.cdn_image_retriever import CdnImageRetriever
 from infra.craft_model_adapter import CraftInferenceAdapter
 from infra.grpc.craft_detection_servicer import CraftDetectionServicer
+from infra.mock_image_retriever import MockImageRetriever
 
 
 def main() -> None:
-    retriever = CdnImageRetriever()
+    use_mock = os.environ.get("CRAFT_USE_MOCK", "true").lower() == "true"
+    retriever = MockImageRetriever() if use_mock else CdnImageRetriever()
     detector = CraftInferenceAdapter()
     use_case = DetectRegions(
         image_retriever=retriever,
@@ -19,9 +22,7 @@ def main() -> None:
     servicer = CraftDetectionServicer(use_case=use_case)
 
     server = grpc.server(
-        futures.ThreadPoolExecutor(
-            max_workers=int(os.environ.get("CRAFT_RPC_WORKERS", "4"))
-        ),
+        futures.ThreadPoolExecutor(max_workers=int(os.environ.get("CRAFT_RPC_WORKERS", "4"))),
         options=[
             (
                 "grpc.max_receive_message_length",

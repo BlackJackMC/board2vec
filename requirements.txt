@@ -13,7 +13,7 @@ dnspython==2.9.2
 dotenv==0.9.9
 filelock==4.2.9
 fsspec==2026.9.0
-grpcio==1.85.3
+grpcio==1.85.4
 h11==0.16.0
 hf-xet==1.8.0
 httpcore==1.0.9
@@ -82,3 +82,5 @@ typer==0.28.0
 typing-inspection==0.4.5
 typing_extensions==4.16.0
 urllib3==2.8.0
+grpcio-tools==1.85.4
+boto3==1.44.12
