@@ -107,6 +107,31 @@ paths:
         '500':
           $ref: '#/components/responses/InternalServerError'
 
+  /boards/{boardId}/process:
+    post:
+      tags: [Boards]
+      operationId: startBoardProcessing
+      summary: Start asynchronous processing for an uploaded board
+      parameters:
+        - $ref: '#/components/parameters/BoardId'
+      responses:
+        '202':
+          description: Processing request accepted by the inference pipeline.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProcessBoardResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/BoardNotReady'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '503':
+          $ref: '#/components/responses/PipelineUnavailable'
+
   /boards/{boardId}/download:
     post:
       tags: [Boards]
@@ -283,6 +308,21 @@ components:
           description: Presigned URL lifetime in seconds; upper bound assumes AWS S3 Signature Version 4 presigning.
           example: 300
 
+    ProcessBoardResponse:
+      type: object
+      additionalProperties: false
+      required: [task_id, status]
+      properties:
+        task_id:
+          type: string
+          format: uuid
+          minLength: 36
+          maxLength: 36
+        status:
+          type: string
+          format: string
+          enum: [processing]
+
   parameters:
     BoardId:
       name: boardId
@@ -321,7 +361,13 @@ components:
           schema:
             $ref: '#/components/schemas/ProblemDetails'
     BoardNotReady:
-      description: Board processing has not completed, so no result is available to download.
+      description: The board is not in the state required for this operation.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+    PipelineUnavailable:
+      description: The inference pipeline is unavailable or has not been configured.
       content:
         application/problem+json:
           schema:

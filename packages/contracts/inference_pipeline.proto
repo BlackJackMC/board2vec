@@ -1,0 +1,18 @@
+syntax = "proto3";
+
+package board2vec.inference_pipeline.v1;
+
+// Draft: confirm async acceptance and task_id mapping with the pipeline owner.
+service InferencePipelineService {
+  rpc StartBoardProcessing(StartBoardProcessingRequest)
+      returns (StartBoardProcessingResponse);
+}
+
+message StartBoardProcessingRequest {
+  string board_id = 1;
+  string trace_id = 2;
+}
+
+message StartBoardProcessingResponse {
+  string task_id = 1;
+}
