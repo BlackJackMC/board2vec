@@ -4,7 +4,7 @@ from typing import Literal, overload
 
 import torch
 from app.interfaces.classification_model import ClassificationModelGateway
-from infra.region_crop import prepare_region_mask
+from infra.region_crop import prepare_region_mask, validate_batch_crop_size
 from PIL import Image
 from transformers import AutoModel, AutoProcessor, AutoTokenizer
 
@@ -81,6 +81,7 @@ class SigLIP2(ClassificationModelGateway):
         if not bounding_box:
             return ([], []) if return_probs else []
 
+        validate_batch_crop_size(bounding_box)
         with Image.open(io.BytesIO(board.data)) as source:
             board_image = source.convert("RGB")
 

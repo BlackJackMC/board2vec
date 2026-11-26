@@ -291,3 +291,29 @@ def test_unexpected_use_case_errors_return_internal(
         SigLIP2Servicer(use_case).ClassifyRegions(request_message, context)
 
     assert caught.value.code == grpc.StatusCode.INTERNAL
+
+
+@pytest.mark.parametrize("budget, accepted", [(199, False), (200, True)])
+def test_rpc_checks_total_crop_budget_before_masks_and_classifier(
+    budget, accepted, connection, request_message, classifier, monkeypatch
+) -> None:
+    import infra.region_crop as crop
+    from infra.grpc import validation
+
+    # The fixture has two 10x10 regions, and the classifier returns two predictions.
+    monkeypatch.setattr(crop, "MAX_BATCH_CROP_PIXELS", budget)
+    create_mask = Mock(wraps=validation.prepare_region_mask)
+    monkeypatch.setattr(validation, "prepare_region_mask", create_mask)
+    stub = siglip2_pb2_grpc.SigLIP2ServiceStub(connection[0])
+    if accepted:
+        response = stub.ClassifyRegions(request_message, timeout=5)
+        assert len(response.results) == 2
+        assert create_mask.call_count == 2
+        classifier.predict.assert_called_once()
+    else:
+        with pytest.raises(grpc.RpcError) as caught:
+            stub.ClassifyRegions(request_message, timeout=5)
+        assert caught.value.code() == grpc.StatusCode.INVALID_ARGUMENT
+        assert "Batch crop area" in caught.value.details()
+        create_mask.assert_not_called()
+        classifier.predict.assert_not_called()

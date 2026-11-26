@@ -123,3 +123,24 @@ def test_empty_batch_keeps_existing_return_modes_without_inference(model) -> Non
     assert model.predict(board, []) == []
     assert model.predict(board, [], return_probs=True) == ([], [])
     model.processor.assert_not_called()
+
+
+def test_direct_model_rejects_total_crop_budget_before_image_mask_or_processor(model, monkeypatch):
+    import infra.region_crop as crop
+
+    model_module = importlib.import_module("infra.SigLIP2")
+    board = make_board()
+    boxes = [BoundingBox.from_xyxy(0, 0, 10, 10)] * 2
+    monkeypatch.setattr(crop, "MAX_BATCH_CROP_PIXELS", 199)
+    decode = Mock(side_effect=AssertionError("Must reject before image decoding."))
+    mask = Mock(side_effect=AssertionError("Must reject before mask allocation."))
+    monkeypatch.setattr(model_module.Image, "open", decode)
+    monkeypatch.setattr(model_module, "prepare_region_mask", mask)
+    model.processor = Mock()
+
+    with pytest.raises(ClassificationInputError, match="Batch crop area"):
+        model.predict(board, boxes, return_probs=True)
+
+    decode.assert_not_called()
+    mask.assert_not_called()
+    model.processor.assert_not_called()

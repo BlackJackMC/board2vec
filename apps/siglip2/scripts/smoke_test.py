@@ -6,6 +6,7 @@ from pathlib import Path
 
 from run_server import REPO_ROOT, SERVICE_DIR
 
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--target", default="127.0.0.1:50052")
