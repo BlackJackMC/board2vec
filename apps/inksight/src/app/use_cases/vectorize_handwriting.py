@@ -13,6 +13,9 @@ SVG_TAG = "{http://www.w3.org/2000/svg}svg"
 class ResourceLimitExceededError(RuntimeError):
     """An InkSight service limit was exceeded."""
 
+class InvalidVectorizationRequestError(ValueError):
+    """The vectorization request contains invalid input."""
+
 class VectorizeHandwritingUseCase:
     def __init__(
         self,
@@ -27,17 +30,20 @@ class VectorizeHandwritingUseCase:
         image_id: str,
         regions: Sequence[HandwritingRegion],
     ) -> list[VectorizationResult]:
-        validate_uuid(image_id)
+        try:
+            validate_uuid(image_id)
+        except ValueError as exc:
+            raise InvalidVectorizationRequestError("Invalid image_id") from exc
 
         batch = tuple(regions)
         if not batch:
-            raise ValueError("At least one handwriting region is required")
+            raise InvalidVectorizationRequestError("At least one handwriting region is required")
         if len(batch) > MAX_REGIONS:
             raise ResourceLimitExceededError("At most 64 regions are allowed")
 
         region_ids = {region.region_id for region in batch}
         if len(region_ids) != len(batch):
-            raise ValueError("Region IDs must be unique within a batch")
+            raise InvalidVectorizationRequestError("Region IDs must be unique within a batch")
 
         image = self._image_store.read(image_id)
         boxes = [region.bounding_box for region in batch]
