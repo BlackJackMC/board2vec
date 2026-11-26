@@ -1,0 +1,17 @@
+services:
+  craft:
+    build:
+      context: ../..
+      dockerfile: apps/craft/Dockerfile
+    image: board2vec-craft:latest
+    ports:
+      - "50051:50051"
+    env_file:
+      - .env.example
+    environment:
+      CRAFT_HOST: 0.0.0.0
+    healthcheck:
+      test: ["CMD", "python", "scripts/healthcheck.py"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
