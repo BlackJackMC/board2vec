@@ -35,7 +35,7 @@ executionEnvironments = [
     { root = "apps/craft", extraPaths = ["apps/craft", "."] },
     { root = "apps/deepsketch", extraPaths = ["apps/deepsketch", "."] },
     { root = "apps/inksight", extraPaths = ["apps/inksight", "."] },
-    { root = "apps/siglip2", extraPaths = ["apps/siglip2", "."] },
+    { root = "apps/siglip2", extraPaths = ["apps/siglip2/src", "apps/siglip2/generated", "apps/siglip2", "."] },
 ]
 
 [tool.ruff]
