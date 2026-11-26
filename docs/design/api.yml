@@ -318,6 +318,7 @@ components:
           format: uuid
           minLength: 36
           maxLength: 36
+          description: UUID used by the Gateway and pipeline as the task and trace identifier.
         status:
           type: string
           format: string

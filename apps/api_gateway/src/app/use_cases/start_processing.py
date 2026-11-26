@@ -3,7 +3,7 @@ from __future__ import annotations
 from uuid import uuid4
 
 from app.ports.board_repository import BoardRepositoryPort
-from app.ports.board_event_publisher import BoardEventPublisherPort
+from app.ports.event_publisher import BoardEventPublisherPort
 
 
 class BoardNotFoundError(LookupError):
@@ -30,6 +30,10 @@ class StartBoardProcessing:
             raise BoardNotReadyError("Board is not waiting to be processed.")
 
         trace_id = str(uuid4())
-        self._publisher.publish_board_uploaded(board_id, trace_id)
         board.status = "processing"
+        try:
+            self._publisher.publish_board_uploaded(board_id, trace_id)
+        except Exception:
+            board.status = "pending"
+            raise
         return trace_id

@@ -51,7 +51,7 @@ class ApiContractTests(unittest.TestCase):
 
         walk(contract)
 
-    def test_schema_fields_are_required_or_marked_optional(self):
+    def test_schemas_have_consistent_fields_and_expiry(self):
         schemas = load_contract()["components"]["schemas"]
         for name, schema in schemas.items():
             required = set(schema.get("required", []))
@@ -61,19 +61,11 @@ class ApiContractTests(unittest.TestCase):
                     field_name in required or description.startswith("Optional "),
                     f"{name}.{field_name} must be required or explicitly marked optional",
                 )
-
-    def test_every_string_schema_has_a_format(self):
-        schemas = load_contract()["components"]["schemas"]
-        for schema_name, schema in schemas.items():
-            for field_name, field in schema.get("properties", {}).items():
                 field_type = field.get("type")
                 if field_type == "string" or (
                     isinstance(field_type, list) and "string" in field_type
                 ):
-                    self.assertIn("format", field, f"{schema_name}.{field_name}")
-
-    def test_expiry_bound_matches_s3_sigv4_limit(self):
-        schemas = load_contract()["components"]["schemas"]
+                    self.assertIn("format", field, f"{name}.{field_name}")
         self.assertEqual(
             schemas["PresignResponse"]["properties"]["expires_in"]["maximum"], 604800
         )
