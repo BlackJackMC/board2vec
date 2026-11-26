@@ -1,4 +1,5 @@
 import math
+
 import common_pb2
 import siglip2_pb2
 from app.errors import ClassificationInputError, ClassificationModelError
@@ -11,6 +12,7 @@ from domain.classification import (
 from packages.domain.bounding_box import BoundingBox
 from packages.domain.entities import Board
 from packages.domain.region_type import RegionType
+
 
 def request_from_proto(message: siglip2_pb2.ClassifyRegionsRequest) -> ClassifyRegionsRequest:
     board = None

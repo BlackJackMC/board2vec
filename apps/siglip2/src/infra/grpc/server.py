@@ -88,6 +88,13 @@ class SigLIP2Servicer(siglip2_pb2_grpc.SigLIP2ServiceServicer):
             _ensure_active(context)
             try:
                 validate_regions(domain_request, image_size)
+            except ClassificationInputError as error:
+                context.abort(grpc.StatusCode.INVALID_ARGUMENT, str(error))
+            except Exception:
+                LOGGER.exception("Unexpected SigLIP2 region validation error")
+                context.abort(grpc.StatusCode.INTERNAL, "Unexpected SigLIP2 error.")
+
+            try:
                 response = response_to_proto(self._use_case.classify(domain_request))
             except ClassificationInputError as error:
                 context.abort(grpc.StatusCode.INVALID_ARGUMENT, str(error))
