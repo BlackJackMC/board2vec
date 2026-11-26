@@ -4,9 +4,10 @@ from uuid import UUID
 import pytest
 from starlette.exceptions import HTTPException
 
-from app.ports.board_event_publisher import BoardEventPublishError
+from app.ports.event_publisher import BoardEventPublishError
+from app.use_cases.apply_task_status import ApplyPipelineTaskStatus
 from infra.memory_repository import board_repository
-from infra.rabbitmq_board_event_publisher import RabbitMQBoardEventPublisher
+from infra.rabbitmq_publisher import RabbitMQBoardEventPublisher
 from presentation.main import (
     app,
     configure_board_event_publisher,
@@ -26,11 +27,8 @@ def setup_function() -> None:
     configure_board_event_publisher(RabbitMQBoardEventPublisher())
 
 
-def test_welcome_returns_message() -> None:
+def test_welcome_and_upload_status_download_flow() -> None:
     assert get_welcome() == {"message": "Welcome to Board2Vec!"}
-
-
-def test_upload_status_update_and_download_flow() -> None:
     upload = create_board_upload(
         PresignRequest(filename="board.jpg", content_type="image/jpeg", size_bytes=2048)
     )
@@ -126,3 +124,20 @@ def test_process_endpoint_keeps_pending_status_when_broker_fails() -> None:
 
     assert unavailable.value.status_code == 503
     assert get_board_status(board_id)["status"] == "pending"
+
+
+def test_pipeline_task_events_update_board_status() -> None:
+    upload = create_board_upload(
+        PresignRequest(filename="board.jpg", content_type="image/jpeg", size_bytes=10)
+    )
+    board_id = str(upload["image_id"])
+    apply_status = ApplyPipelineTaskStatus(board_repository)
+
+    assert apply_status.execute("Task.Created", board_id)
+    assert board_repository.get(board_id).status == "processing"
+    assert apply_status.execute("Task.Completed", board_id)
+    assert board_repository.get(board_id).status == "completed"
+    assert board_repository.get(board_id).result_url is None
+    assert not apply_status.execute(
+        "Task.Completed", "00000000-0000-0000-0000-000000000000"
+    )

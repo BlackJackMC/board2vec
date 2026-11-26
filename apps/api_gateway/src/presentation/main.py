@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from uuid import UUID, uuid4
 
 from fastapi import FastAPI, Request
@@ -9,14 +11,16 @@ from pydantic import BaseModel, ConfigDict, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.ports.board_repository import BoardRepositoryPort
-from app.ports.board_event_publisher import BoardEventPublishError, BoardEventPublisherPort
-from app.use_cases.start_board_processing import (
+from app.ports.event_publisher import BoardEventPublishError, BoardEventPublisherPort
+from app.use_cases.apply_task_status import ApplyPipelineTaskStatus
+from app.use_cases.start_processing import (
     BoardNotFoundError,
     BoardNotReadyError,
     StartBoardProcessing,
 )
 from infra.memory_repository import board_repository as memory_board_repository
-from infra.rabbitmq_board_event_publisher import RabbitMQBoardEventPublisher
+from infra.rabbitmq_publisher import RabbitMQBoardEventPublisher
+from infra.rabbitmq_consumer import RabbitMQTaskStatusConsumer
 
 board_repository: BoardRepositoryPort = memory_board_repository
 
@@ -36,11 +40,24 @@ class UpdateBoardStatusRequest(StrictModel):
     result_url: str | None = None
 
 
-app = FastAPI(title="Board2Vec API", version="1.0.0-alpha")
+@asynccontextmanager
+async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+    application.state.pipeline_task_status_consumer.start()
+    try:
+        yield
+    finally:
+        application.state.pipeline_task_status_consumer.stop()
+
+
+app = FastAPI(title="Board2Vec API", version="1.0.0-alpha", lifespan=lifespan)
 app.state.board_event_publisher = RabbitMQBoardEventPublisher()
 app.state.start_board_processing = StartBoardProcessing(
     board_repository,
     app.state.board_event_publisher,
+)
+app.state.apply_pipeline_task_status = ApplyPipelineTaskStatus(board_repository)
+app.state.pipeline_task_status_consumer = RabbitMQTaskStatusConsumer(
+    app.state.apply_pipeline_task_status.execute
 )
 ALLOWED_STATUSES = {"pending", "processing", "completed", "failed", "canceled"}
 

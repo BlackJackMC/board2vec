@@ -4,7 +4,7 @@ import json
 import os
 from uuid import UUID
 
-from app.ports.board_event_publisher import BoardEventPublishError
+from app.ports.event_publisher import BoardEventPublishError
 
 BOARD_EVENTS_EXCHANGE = "board_events_exchange"
 BOARD_UPLOADED_ROUTING_KEY = "board.uploaded"

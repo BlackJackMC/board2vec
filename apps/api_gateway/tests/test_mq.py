@@ -4,8 +4,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.ports.board_event_publisher import BoardEventPublishError
-from infra.rabbitmq_board_event_publisher import (
+from app.ports.event_publisher import BoardEventPublishError
+from infra.rabbitmq_consumer import RabbitMQTaskStatusConsumer
+from infra.rabbitmq_publisher import (
     BOARD_EVENTS_EXCHANGE,
     BOARD_UPLOADED_EVENT_TYPE,
     BOARD_UPLOADED_ROUTING_KEY,
@@ -13,7 +14,7 @@ from infra.rabbitmq_board_event_publisher import (
 )
 
 
-class FakeChannel:
+class FakePublisherChannel:
     def __init__(self) -> None:
         self.exchange_declaration = None
         self.confirmed = False
@@ -32,7 +33,7 @@ class FakeChannel:
 
 class FakePika:
     def __init__(self) -> None:
-        self.channel_instance = FakeChannel()
+        self.channel_instance = FakePublisherChannel()
         self.connection = None
 
     def URLParameters(self, url):
@@ -101,3 +102,63 @@ def test_publisher_translates_broker_connection_failure() -> None:
         )
 
     assert isinstance(raised.value.__cause__, OSError)
+
+
+class FakeConsumerChannel:
+    def __init__(self) -> None:
+        self.acked = []
+        self.rejected = []
+        self.nacked = []
+
+    def basic_ack(self, **kwargs) -> None:
+        self.acked.append(kwargs)
+
+    def basic_reject(self, **kwargs) -> None:
+        self.rejected.append(kwargs)
+
+    def basic_nack(self, **kwargs) -> None:
+        self.nacked.append(kwargs)
+
+
+def test_consumer_applies_task_completed_event_and_acknowledges() -> None:
+    applied = []
+    consumer = RabbitMQTaskStatusConsumer(
+        lambda event_type, board_id: applied.append((event_type, board_id)) or True
+    )
+    channel = FakeConsumerChannel()
+
+    consumer.handle_message(
+        channel,
+        SimpleNamespace(delivery_tag=7, routing_key="task.completed"),
+        SimpleNamespace(
+            headers={
+                "trace-id": "59aa3f2e-c290-43ca-8e09-7bc70abc7f85",
+                "event-type": "Task.Completed",
+            }
+        ),
+        b'{"boardId":"adfc3e53-7e16-4cbe-beb0-3b412d3bf618"}',
+    )
+
+    assert applied == [("Task.Completed", "adfc3e53-7e16-4cbe-beb0-3b412d3bf618")]
+    assert channel.acked == [{"delivery_tag": 7}]
+    assert channel.rejected == []
+
+
+def test_consumer_rejects_event_when_header_and_routing_key_disagree() -> None:
+    consumer = RabbitMQTaskStatusConsumer(lambda _event_type, _board_id: True)
+    channel = FakeConsumerChannel()
+
+    consumer.handle_message(
+        channel,
+        SimpleNamespace(delivery_tag=8, routing_key="task.created"),
+        SimpleNamespace(
+            headers={
+                "trace-id": "59aa3f2e-c290-43ca-8e09-7bc70abc7f85",
+                "event-type": "Task.Completed",
+            }
+        ),
+        b'{"boardId":"adfc3e53-7e16-4cbe-beb0-3b412d3bf618"}',
+    )
+
+    assert channel.rejected == [{"delivery_tag": 8, "requeue": False}]
+    assert channel.acked == []
