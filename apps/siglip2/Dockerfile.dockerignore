@@ -1,0 +1,18 @@
+# Build from repo root, sending only the runtime source and requirements.
+**
+!apps/
+!apps/siglip2/
+!apps/siglip2/requirements*.txt
+!apps/siglip2/src/
+!apps/siglip2/src/**
+!apps/siglip2/generated/
+!apps/siglip2/generated/**
+!apps/siglip2/scripts/
+!apps/siglip2/scripts/run_server.py
+!apps/siglip2/scripts/healthcheck.py
+!packages/
+!packages/domain/
+!packages/domain/**
+**/__pycache__/
+**/*.pyc
+**/*.pyo
