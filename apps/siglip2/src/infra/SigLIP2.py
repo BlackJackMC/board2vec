@@ -3,13 +3,15 @@ from collections.abc import Sequence
 from typing import Literal, overload
 
 import torch
-from PIL import Image, ImageDraw
+from app.interfaces.classification_model import ClassificationModelGateway
+from infra.region_crop import prepare_region_mask
+from PIL import Image
 from transformers import AutoModel, AutoProcessor, AutoTokenizer
 
-from app.interfaces.classification_model import ClassificationModelGateway
 from packages.domain.bounding_box import BoundingBox
 from packages.domain.entities import Board
 from packages.domain.region_type import RegionType
+
 
 class SigLIP2(ClassificationModelGateway):
     def __init__(self):
@@ -79,27 +81,24 @@ class SigLIP2(ClassificationModelGateway):
         if not bounding_box:
             return ([], []) if return_probs else []
 
-        board_image = Image.open(io.BytesIO(board.data)).convert("RGB")
+        with Image.open(io.BytesIO(board.data)) as source:
+            board_image = source.convert("RGB")
 
         cropped_images = []
         for box in bounding_box:
-            mask = Image.new("L", board_image.size, 0)
-            ImageDraw.Draw(mask).polygon(box.corners, fill=255)
+            mask, coords = prepare_region_mask(board_image.size, box)
             
             masked_image = Image.new("RGB", board_image.size, (0, 0, 0))
             masked_image.paste(board_image, mask=mask)
             
-            x_coords = [p[0] for p in box.corners]
-            y_coords = [p[1] for p in box.corners]
-            coords = (min(x_coords), min(y_coords), max(x_coords), max(y_coords))
-            
             cropped_images.append(masked_image.crop(coords))
 
-        image_input = self.processor(images=cropped_images, return_tensors="pt")
-        pixel_values = image_input.pixel_values.to(self.device)
+        image_input = self.processor(images=cropped_images, return_tensors="pt").to(self.device)
 
         with torch.no_grad():
-            raw_image_features = self.model.get_image_features(pixel_values=pixel_values).pooler_output
+            raw_image_features = self.model.get_image_features(
+                **image_input, return_dict=True
+            ).pooler_output
             image_embeddings = raw_image_features / raw_image_features.norm(p=2, dim=-1, keepdim=True)
 
         cosine_similarities = torch.matmul(image_embeddings, self.prompts_embeddings.T)

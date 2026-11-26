@@ -14,12 +14,10 @@ from infra.scored_classifier import ScoredClassifierAdapter
 
 LOGGER = logging.getLogger(__name__)
 
-
 def create_use_case() -> ClassifyRegions:
     from infra.SigLIP2 import SigLIP2
 
     return ClassifyRegionsUseCase(ScoredClassifierAdapter(SigLIP2()))
-
 
 def main() -> int:
     argparse.ArgumentParser(description="Run the SigLIP2 unary gRPC server.").parse_args()

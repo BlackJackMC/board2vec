@@ -4,6 +4,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
+
 @dataclass(frozen=True)
 class CdnConfig:
     endpoint: str
