@@ -3,7 +3,7 @@ import warnings
 
 from app.errors import ClassificationInputError
 from domain.classification import ClassifyRegionsRequest
-from infra.region_crop import prepare_region_mask
+from infra.region_crop import prepare_region_mask, validate_batch_crop_size
 from PIL import Image, UnidentifiedImageError
 
 
@@ -31,10 +31,14 @@ def validate_image(request: ClassifyRegionsRequest) -> tuple[int, int]:
 
 
 def validate_regions(request: ClassifyRegionsRequest, image_size: tuple[int, int]) -> None:
+    boxes = []
     for index, region in enumerate(request.regions):
         if region.bounding_box is None:
             raise ClassificationInputError(f"Region at index {index} is missing its bounding box.")
+        boxes.append(region.bounding_box)
+    validate_batch_crop_size(boxes)
+    for index, box in enumerate(boxes):
         try:
-            prepare_region_mask(image_size, region.bounding_box)
+            prepare_region_mask(image_size, box)
         except ClassificationInputError as error:
             raise ClassificationInputError(f"Region at index {index}: {error}") from error
