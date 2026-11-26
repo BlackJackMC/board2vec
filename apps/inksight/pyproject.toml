@@ -1,0 +1,2 @@
+[tool.pyright]
+extraPaths = ["../..", "../../packages/contracts/generated"]
