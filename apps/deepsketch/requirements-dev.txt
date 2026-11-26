@@ -1,0 +1,6 @@
+grpcio>=1.68.0,<2
+grpcio-health-checking>=1.68.0,<2
+grpcio-tools>=1.68.0,<2
+protobuf>=5.28.0,<6
+pytest>=8.0.0,<10
+testcontainers>=4.8.0,<5

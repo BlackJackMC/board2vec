@@ -1,0 +1,17 @@
+*
+
+!packages/contracts/common.proto
+!packages/contracts/deepsketch.proto
+!packages/domain/
+!packages/domain/**
+!apps/deepsketch/pyproject.toml
+!apps/deepsketch/requirements.txt
+!apps/deepsketch/scripts/
+!apps/deepsketch/scripts/**
+!apps/deepsketch/src/
+!apps/deepsketch/src/**
+
+**/__pycache__/
+**/*.pyc
+**/*.pyo
+apps/deepsketch/.venv/
