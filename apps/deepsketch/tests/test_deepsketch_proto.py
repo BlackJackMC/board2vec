@@ -1,190 +1,117 @@
-import importlib.util
-import re
 from pathlib import Path
 
-import pytest
+from grpc_tools import protoc
+
+import common_pb2
+import deepsketch_pb2
+import deepsketch_pb2_grpc
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
-PROTO_ROOT = REPOSITORY_ROOT / "packages" / "contracts" / "proto"
-PROTO_PATH = PROTO_ROOT / "deepsketch" / "v1" / "deepsketch.proto"
+CONTRACTS_ROOT = REPOSITORY_ROOT / "packages" / "contracts"
+COMMON_PROTO = CONTRACTS_ROOT / "common.proto"
+DEEPSKETCH_PROTO = CONTRACTS_ROOT / "deepsketch.proto"
 
 
-def read_proto() -> str:
-    assert PROTO_PATH.is_file(), f"Missing proto contract: {PROTO_PATH}"
-    return PROTO_PATH.read_text(encoding="utf-8")
+def test_contract_files_exist():
+    assert COMMON_PROTO.is_file()
+    assert DEEPSKETCH_PROTO.is_file()
 
 
-def strip_comments(text: str) -> str:
-    text = re.sub(r"/\*.*?\*/", "", text, flags=re.DOTALL)
-    text = re.sub(r"//[^\n]*", "", text)
-    return text
+def test_generated_grpc_bindings_expose_service_symbols():
+    assert hasattr(deepsketch_pb2_grpc, "DeepSketchServiceStub")
+    assert hasattr(deepsketch_pb2_grpc, "DeepSketchServiceServicer")
+    assert hasattr(deepsketch_pb2_grpc, "add_DeepSketchServiceServicer_to_server")
 
 
-def parse_blocks(text: str, keyword: str) -> dict[str, str]:
-    pattern = re.compile(rf"\b{keyword}\s+(\w+)\s*\{{([^}}]*)\}}", re.DOTALL)
-    return {name: body for name, body in pattern.findall(text)}
+def test_optional_vectorization_options_presence():
+    unset = deepsketch_pb2.VectorizationOptions()
+    assert not unset.HasField("refine")
+    assert not unset.HasField("rdp")
+
+    explicit_false = deepsketch_pb2.VectorizationOptions(refine=False, rdp=False)
+    assert explicit_false.HasField("refine")
+    assert explicit_false.HasField("rdp")
+    assert explicit_false.refine is False
+    assert explicit_false.rdp is False
+
+    explicit_true = deepsketch_pb2.VectorizationOptions(refine=True, rdp=True)
+    assert explicit_true.HasField("refine")
+    assert explicit_true.HasField("rdp")
+    assert explicit_true.refine is True
+    assert explicit_true.rdp is True
 
 
-def parse_message_fields(body: str) -> list[tuple[str, str, str, int]]:
-    field_pattern = re.compile(
-        r"^\s*(?:(repeated|optional)\s+)?([\w.]+)\s+(\w+)\s*=\s*(\d+)\s*;\s*$"
+def test_request_and_response_round_trip_serialization():
+    request = deepsketch_pb2.VectorizeBatchRequest(
+        request_id="req-1",
+        task_id="task-1",
+        board=common_pb2.Board(
+            id="board-1",
+            data=b"fake-png-bytes",
+            extension=".png",
+        ),
+        regions=[
+            deepsketch_pb2.SketchRegion(
+                region_id="reg-1",
+                bounding_box=common_pb2.BoundingBox(
+                    corners=[
+                        common_pb2.Point(x=10.0, y=20.0),
+                        common_pb2.Point(x=110.0, y=20.0),
+                        common_pb2.Point(x=110.0, y=80.0),
+                        common_pb2.Point(x=10.0, y=80.0),
+                    ]
+                ),
+            )
+        ],
+        options=deepsketch_pb2.VectorizationOptions(refine=False),
     )
-    fields: list[tuple[str, str, str, int]] = []
-    for line in body.splitlines():
-        line = line.strip()
-        if not line:
-            continue
-        match = field_pattern.match(line)
-        assert match is not None, f"Could not parse message field: {line!r}"
-        label, field_type, name, number = match.groups()
-        fields.append((label or "", field_type, name, int(number)))
-    return fields
 
+    decoded_request = deepsketch_pb2.VectorizeBatchRequest()
+    decoded_request.ParseFromString(request.SerializeToString())
 
-def parse_enum_values(body: str) -> dict[str, int]:
-    enum_pattern = re.compile(r"^\s*(\w+)\s*=\s*(\d+)\s*;\s*$")
-    values: dict[str, int] = {}
-    for line in body.splitlines():
-        line = line.strip()
-        if not line:
-            continue
-        match = enum_pattern.match(line)
-        assert match is not None, f"Could not parse enum value: {line!r}"
-        name, number = match.groups()
-        values[name] = int(number)
-    return values
+    assert decoded_request.request_id == "req-1"
+    assert decoded_request.task_id == "task-1"
+    assert decoded_request.board.HasField("id")
+    assert decoded_request.board.id == "board-1"
+    assert decoded_request.board.data == b"fake-png-bytes"
+    assert decoded_request.board.extension == ".png"
+    assert len(decoded_request.regions) == 1
+    assert decoded_request.regions[0].region_id == "reg-1"
+    assert len(decoded_request.regions[0].bounding_box.corners) == 4
+    assert decoded_request.options.HasField("refine")
+    assert decoded_request.options.refine is False
+    assert not decoded_request.options.HasField("rdp")
 
-
-def test_proto_uses_proto3_and_v1_package():
-    text = strip_comments(read_proto())
-
-    assert re.search(r'syntax\s*=\s*"proto3"\s*;', text)
-    assert re.search(r"\bpackage\s+deepsketch\.v1\s*;", text)
-
-
-def test_service_declares_unary_vectorize_batch():
-    text = strip_comments(read_proto())
-    services = parse_blocks(text, "service")
-
-    assert set(services) == {"DeepSketchService"}
-
-    rpcs = re.findall(
-        r"rpc\s+(\w+)\s*\(\s*(stream\s+)?(\w+)\s*\)\s*returns\s*\(\s*(stream\s+)?(\w+)\s*\)\s*;",
-        services["DeepSketchService"],
+    response = deepsketch_pb2.VectorizeBatchResponse(
+        request_id="req-1",
+        results=[
+            deepsketch_pb2.RegionResult(
+                region_id="reg-1",
+                svg='<svg xmlns="http://www.w3.org/2000/svg"></svg>',
+            )
+        ],
     )
-    assert rpcs == [
-        ("VectorizeBatch", "", "VectorizeBatchRequest", "", "VectorizeBatchResponse")
-    ]
+    decoded_response = deepsketch_pb2.VectorizeBatchResponse()
+    decoded_response.ParseFromString(response.SerializeToString())
+
+    assert decoded_response.request_id == "req-1"
+    assert len(decoded_response.results) == 1
+    assert decoded_response.results[0].region_id == "reg-1"
+    assert decoded_response.results[0].svg.startswith("<svg")
 
 
-def test_messages_and_fields_match_contract():
-    text = strip_comments(read_proto())
-    messages = parse_blocks(text, "message")
-
-    expected = {
-        "BoardImage": [
-            ("optional", "ImageFormat", "format", 1),
-            ("optional", "bytes", "data", 2),
-        ],
-        "AABB": [
-            ("optional", "double", "x", 1),
-            ("optional", "double", "y", 2),
-            ("optional", "double", "w", 3),
-            ("optional", "double", "h", 4),
-        ],
-        "SketchRegion": [
-            ("optional", "string", "region_id", 1),
-            ("", "AABB", "box", 2),
-        ],
-        "VectorizationOptions": [
-            ("optional", "bool", "refine", 1),
-            ("optional", "bool", "rdp", 2),
-        ],
-        "VectorizeBatchRequest": [
-            ("", "string", "request_id", 1),
-            ("", "BoardImage", "board", 2),
-            ("repeated", "SketchRegion", "regions", 3),
-            ("", "VectorizationOptions", "options", 4),
-        ],
-        "RegionError": [
-            ("", "RegionErrorCode", "code", 1),
-            ("", "string", "detail", 2),
-        ],
-        "RegionResult": [
-            ("", "string", "region_id", 1),
-            ("", "RegionStatus", "status", 2),
-            ("", "string", "svg", 3),
-            ("", "RegionError", "error", 4),
-        ],
-        "VectorizeBatchResponse": [
-            ("", "string", "request_id", 1),
-            ("repeated", "RegionResult", "results", 2),
-        ],
-    }
-
-    assert set(messages) == set(expected)
-
-    for message_name, expected_fields in expected.items():
-        actual_fields = parse_message_fields(messages[message_name])
-        assert actual_fields == expected_fields, message_name
-
-
-def test_field_numbers_are_positive_and_unique_per_message():
-    text = strip_comments(read_proto())
-    messages = parse_blocks(text, "message")
-
-    for message_name, body in messages.items():
-        numbers = [number for _, _, _, number in parse_message_fields(body)]
-        assert all(number > 0 for number in numbers), message_name
-        assert len(numbers) == len(set(numbers)), f"Duplicate field number in {message_name}"
-
-
-def test_enums_declare_unspecified_zero_and_expected_values():
-    text = strip_comments(read_proto())
-    enums = parse_blocks(text, "enum")
-
-    expected = {
-        "ImageFormat": {
-            "IMAGE_FORMAT_UNSPECIFIED": 0,
-            "IMAGE_FORMAT_PNG": 1,
-            "IMAGE_FORMAT_JPEG": 2,
-        },
-        "RegionStatus": {
-            "REGION_STATUS_UNSPECIFIED": 0,
-            "REGION_STATUS_COMPLETED": 1,
-            "REGION_STATUS_FAILED": 2,
-        },
-        "RegionErrorCode": {
-            "REGION_ERROR_CODE_UNSPECIFIED": 0,
-            "REGION_ERROR_CODE_INVALID_REGION": 1,
-            "REGION_ERROR_CODE_INFERENCE_FAILED": 2,
-        },
-    }
-
-    assert set(enums) == set(expected)
-
-    for enum_name, expected_values in expected.items():
-        actual_values = parse_enum_values(enums[enum_name])
-        assert actual_values == expected_values, enum_name
-        zero_names = [name for name, number in actual_values.items() if number == 0]
-        assert len(zero_names) == 1 and zero_names[0].endswith("_UNSPECIFIED")
-
-
-def test_proto_compiles_with_grpc_tools_when_available(tmp_path: Path):
-    if importlib.util.find_spec("grpc_tools") is None:
-        pytest.skip("grpc_tools not installed; install grpcio-tools to verify protoc compilation")
-
-    from grpc_tools import protoc
-
+def test_proto_compiles_cleanly_with_protoc(tmp_path: Path):
     exit_code = protoc.main(
         [
             "grpc_tools.protoc",
-            f"-I{PROTO_ROOT}",
+            f"-I{CONTRACTS_ROOT}",
             f"--python_out={tmp_path}",
             f"--grpc_python_out={tmp_path}",
-            str(PROTO_PATH),
+            str(COMMON_PROTO),
+            str(DEEPSKETCH_PROTO),
         ]
     )
     assert exit_code == 0
-    assert (tmp_path / "deepsketch" / "v1" / "deepsketch_pb2.py").is_file()
-    assert (tmp_path / "deepsketch" / "v1" / "deepsketch_pb2_grpc.py").is_file()
+    assert (tmp_path / "common_pb2.py").is_file()
+    assert (tmp_path / "deepsketch_pb2.py").is_file()
+    assert (tmp_path / "deepsketch_pb2_grpc.py").is_file()
