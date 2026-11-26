@@ -5,13 +5,6 @@ from typing import Any
 
 
 class GrpcPipelineClient:
-    """gRPC adapter around a generated pipeline RPC.
-
-    The API Gateway owns this adapter; the generated request/stub comes from the
-    pipeline contract package and is injected so this service does not duplicate
-    or own another service's protobuf contract.
-    """
-
     def __init__(
         self,
         rpc: Callable[..., Any],
@@ -31,9 +24,6 @@ class GrpcPipelineClient:
         try:
             return self._rpc(request, timeout=self._timeout_seconds)
         except Exception as error:
-            # Generated gRPC callables raise RpcError subclasses. Avoid importing
-            # grpcio here so the gateway's other routes remain importable in
-            # lightweight environments that do not install the transport extra.
             raise PipelineUnavailableError("Inference pipeline RPC failed") from error
 
 

@@ -11,9 +11,6 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from app.ports.board_repository import BoardRepositoryPort
 from infra.memory_repository import board_repository as memory_board_repository
 
-
-# Composition point: presentation code depends on the application port, while
-# the prototype currently supplies the in-memory infrastructure adapter.
 board_repository: BoardRepositoryPort = memory_board_repository
 
 
