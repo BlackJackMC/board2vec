@@ -1,7 +1,7 @@
 asyncapi: 3.1.0
 info:
   title: Inference pipeline service
-  version: 1.0.0
+  version: 1.1.0
 channels:
   boardUploadedChannel:
     address: "board.uploaded"
@@ -33,6 +33,21 @@ channels:
     messages:
       taskCreatedEvent:
         $ref: "#/components/messages/TaskCreatedEvent"
+  taskCompletedChannel:
+    address: "task.completed"
+    description: Topic where completed board vectorization tasks are published
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: task_events_exchange
+          type: topic
+          durable: true
+          autoDelete: false
+        bindingVersion: 0.2.0
+    messages:
+      taskCompletedEvent:
+        $ref: "#/components/messages/TaskCompletedEvent"
 operations:
   processBoard:
     action: receive
@@ -46,6 +61,14 @@ operations:
     action: send
     channel:
       $ref: "#/channels/taskCreatedChannel"
+    bindings:
+      amqp:
+        ack: true
+        bindingVersion: 0.2.0
+  completeTask:
+    action: send
+    channel:
+      $ref: "#/channels/taskCompletedChannel"
     bindings:
       amqp:
         ack: true
@@ -91,6 +114,29 @@ components:
           event-type:
             type: string
             const: Task.Created
+      payload:
+        type: object
+        required: [boardId]
+        properties:
+          boardId:
+            type: string
+            format: uuid
+    TaskCompletedEvent:
+      bindings:
+        amqp:
+          deliveryMode: 2
+          bindingVersion: 0.2.0
+      headers:
+        type: object
+        additionalProperties: false
+        required: [trace-id, event-type]
+        properties:
+          trace-id:
+            type: string
+            format: uuid
+          event-type:
+            type: string
+            const: Task.Completed
       payload:
         type: object
         required: [boardId]
