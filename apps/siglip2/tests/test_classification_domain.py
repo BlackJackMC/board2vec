@@ -9,6 +9,7 @@ from domain.classification import (
     Region,
     RegionClassification,
 )
+
 from packages.domain.bounding_box import BoundingBox
 from packages.domain.entities import Board
 from packages.domain.region_type import RegionType

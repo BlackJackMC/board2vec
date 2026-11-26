@@ -7,6 +7,8 @@ from app.errors import (
 )
 from app.interfaces.image_reader import ImageReader
 from domain.classification import ClassifyRegionsRequest
+
+
 class ResolveBoard:
     def __init__(self, image_reader: ImageReader | None = None) -> None:
         self._image_reader = image_reader

@@ -14,6 +14,7 @@ from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError, ConnectTimeoutError, ReadTimeoutError
 from infra.cdn.config import CdnConfig
 
+
 class GarageImageReader(ImageReader):
     def __init__(self, config: CdnConfig) -> None:
         self._config = config

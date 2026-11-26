@@ -1,7 +1,6 @@
 from typing import get_type_hints
 
 import pytest
-
 from app.interfaces.classify_regions import ClassifyRegions
 from app.interfaces.scored_region_classifier import ScoredRegionClassifier
 from domain.classification import ClassifyRegionsRequest, ClassifyRegionsResponse

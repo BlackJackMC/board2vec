@@ -1,10 +1,10 @@
 from unittest.mock import Mock
 
 import pytest
-
 from app.interfaces.scored_region_classifier import ScoredRegionClassifier
 from domain.classification import ClassScores, Prediction
 from infra.scored_classifier import ScoredClassifierAdapter
+
 from packages.domain.bounding_box import BoundingBox
 from packages.domain.entities import Board
 from packages.domain.region_type import RegionType
@@ -84,7 +84,7 @@ def test_labels_must_use_shared_domain_enum(
     model = Mock()
     model.predict.return_value = ([RegionType.HANDWRITING, label], [[0.8, 0.2], [0.2, 0.8]])
 
-    with pytest.raises(RuntimeError, match="invalid label"):
+    with pytest.raises(TypeError, match="invalid label"):
         ScoredClassifierAdapter(model).predict(board, boxes)
 
 
