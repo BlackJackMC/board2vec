@@ -2,6 +2,10 @@
 pythonpath = ["src", "generated", ".", "../.."]
 testpaths = ["tests"]
 addopts = "--import-mode=importlib"
+markers = [
+    "real_model: opt-in inference with the actual Hugging Face checkpoint",
+    "integration: service integration over a real localhost gRPC connection",
+]
 
 [tool.pyright]
 extraPaths = ["src", "generated", ".", "../.."]
