@@ -3,6 +3,7 @@ aiormq==7.2.5
 annotated-doc==0.0.5
 annotated-types==0.8.0
 anyio==4.16.0
+boto3==1.44.12
 beanie==2.2.0
 -e git+ssh://git@github.com/BlackJackMC/board2vec.git@11e75eb3cb057f7da3e39fd7fe4834907a01b48e#egg=board2vec
 certifi==2026.10.23
@@ -14,6 +15,7 @@ cuda-toolkit==13.2.2
 dnspython==2.9.2
 docker==7.2.0
 dotenv==0.9.9
+fastapi==0.162.0
 filelock==4.2.9
 fsspec==2026.9.0
 grpcio==1.85.4
@@ -91,5 +93,6 @@ typer==0.28.0
 typing-inspection==0.4.5
 typing_extensions==4.16.0
 urllib3==2.8.0
+uvicorn==0.54.0
 wrapt==2.5.2
 yarl==1.25.1
