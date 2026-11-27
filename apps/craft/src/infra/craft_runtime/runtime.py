@@ -61,8 +61,15 @@ def load_model():
 def infer(model_bundle, image_data: bytes):
     model, device = model_bundle
 
+    if not image_data:
+        raise ValueError("Image data must not be empty.")
+
     encoded_image = np.frombuffer(image_data, dtype=np.uint8)
-    image = cv2.imdecode(encoded_image, cv2.IMREAD_COLOR)
+
+    try:
+        image = cv2.imdecode(encoded_image, cv2.IMREAD_COLOR)
+    except cv2.error as error:
+        raise ValueError("Unable to decode input image.") from error
 
     if image is None:
         raise ValueError("Unable to decode input image.")
