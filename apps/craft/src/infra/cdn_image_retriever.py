@@ -18,15 +18,17 @@ class CdnImageRetriever(ImageRetrieverGateway):
             aws_secret_access_key=os.environ["CDN_SECRET_KEY"],
         )
         self._bucket = os.environ["CDN_BUCKET"]
+        self._key_prefix = os.environ.get("CRAFT_IMAGE_KEY_PREFIX", "").strip().strip("/")
 
     def retrieve(self, image_id: str) -> Board:
         if not image_id or not image_id.strip():
             raise ValueError("image_id must not be empty.")
 
+        object_key = f"{self._key_prefix}/{image_id}" if self._key_prefix else image_id
         try:
             response = self._s3_client.get_object(
                 Bucket=self._bucket,
-                Key=image_id,
+                Key=object_key,
             )
         except ClientError as error:
             error_code = error.response.get("Error", {}).get("Code")
@@ -47,7 +49,7 @@ class CdnImageRetriever(ImageRetrieverGateway):
         if not image_data:
             raise ValueError("Retrieved image data must not be empty.")
 
-        extension = PurePosixPath(image_id).suffix.lower()
+        extension = PurePosixPath(object_key).suffix.lower()
 
         return Board(
             id=image_id,

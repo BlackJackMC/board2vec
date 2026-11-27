@@ -2,7 +2,9 @@ import os
 from concurrent import futures
 
 import grpc
+from grpc_health.v1 import health, health_pb2, health_pb2_grpc
 
+import craft_pb2
 import craft_pb2_grpc
 from app.use_cases.detect_regions import DetectRegions
 from infra.cdn_image_retriever import CdnImageRetriever
@@ -32,6 +34,10 @@ def main() -> None:
     )
 
     craft_pb2_grpc.add_CraftDetectionServiceServicer_to_server(servicer, server)
+    health_service = health.HealthServicer()
+    health_pb2_grpc.add_HealthServicer_to_server(health_service, server)
+    service_name = craft_pb2.DESCRIPTOR.services_by_name["CraftDetectionService"].full_name
+    health_service.set(service_name, health_pb2.HealthCheckResponse.SERVING)
 
     host = os.environ.get("CRAFT_HOST", "0.0.0.0")
     port = os.environ.get("CRAFT_PORT", "50051")

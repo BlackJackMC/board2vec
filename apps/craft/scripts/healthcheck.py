@@ -1,19 +1,24 @@
 import os
-import socket
 import sys
 
+import grpc
+from grpc_health.v1 import health_pb2, health_pb2_grpc
 
-def check_health():
-    host = os.environ.get("CRAFT_HOST", "127.0.0.1")
-    port = int(os.environ.get("CRAFT_PORT", "50051"))
+SERVICE_NAME = "board2vec.craft.v1.CraftDetectionService"
+
+
+def main() -> int:
+    target = f"127.0.0.1:{os.environ.get('CRAFT_PORT', '50051')}"
     try:
-        with socket.create_connection((host, port), timeout=5):
-            print(f"Healthcheck OK: {host}:{port} is reachable.")
-            sys.exit(0)
-    except OSError as e:
-        print(f"Healthcheck FAILED: {e}")
-        sys.exit(1)
+        with grpc.insecure_channel(target) as channel:
+            response = health_pb2_grpc.HealthStub(channel).Check(
+                health_pb2.HealthCheckRequest(service=SERVICE_NAME), timeout=2,
+            )
+        return 0 if response.status == health_pb2.HealthCheckResponse.SERVING else 1
+    except grpc.RpcError as error:
+        print(f"CRAFT health check failed: {error.code().name}", file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":
-    check_health()
+    raise SystemExit(main())

@@ -36,5 +36,9 @@ def test_real_craft_model_detects_text_regions() -> None:
         for x, y in box.corners:
             assert np.isfinite(x)
             assert np.isfinite(y)
-            assert -2 <= x <= width + 2
-            assert -2 <= y <= height + 2
+            assert 0 <= x < width
+            assert 0 <= y < height
+
+    encoded, blank = cv2.imencode(".png", np.full_like(image, 255))
+    assert encoded
+    assert adapter.predict(Board(id="blank-board", data=blank.tobytes(), extension=".png")) == []

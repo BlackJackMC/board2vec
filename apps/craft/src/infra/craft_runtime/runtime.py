@@ -1,4 +1,5 @@
 import os
+from dataclasses import dataclass
 from pathlib import Path
 
 import cv2
@@ -7,6 +8,14 @@ import torch
 
 from infra.craft_runtime import imgproc
 from infra.craft_runtime.craft import CRAFT
+
+
+@dataclass(frozen=True)
+class InferenceResult:
+    score_text: np.ndarray
+    score_link: np.ndarray
+    image_size: tuple[int, int]
+    resized_size: tuple[int, int]
 
 
 def _get_device() -> torch.device:
@@ -58,7 +67,7 @@ def load_model():
     return model, device
 
 
-def infer(model_bundle, image_data: bytes):
+def infer(model_bundle, image_data: bytes) -> InferenceResult:
     model, device = model_bundle
 
     if not image_data:
@@ -76,7 +85,7 @@ def infer(model_bundle, image_data: bytes):
 
     image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
 
-    resized_image, target_ratio, _ = imgproc.resize_aspect_ratio(
+    resized_image, (resized_width, resized_height) = imgproc.resize_aspect_ratio(
         image,
         square_size=1280,
         interpolation=cv2.INTER_LINEAR,
@@ -91,9 +100,12 @@ def infer(model_bundle, image_data: bytes):
     with torch.inference_mode():
         prediction, _ = model(image_tensor)
 
-    score_maps = prediction[0].float().cpu().numpy()
-
-    score_text = score_maps[:, :, 0]
-    score_link = score_maps[:, :, 1]
-
-    return score_text, score_link, target_ratio
+    score_maps = prediction[0, : (resized_height + 1) // 2, : (resized_width + 1) // 2]
+    score_maps = score_maps.float().cpu().numpy()
+    height, width = image.shape[:2]
+    return InferenceResult(
+        score_text=score_maps[:, :, 0],
+        score_link=score_maps[:, :, 1],
+        image_size=(width, height),
+        resized_size=(resized_width, resized_height),
+    )

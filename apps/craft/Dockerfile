@@ -10,12 +10,14 @@ WORKDIR /workspace
 COPY apps/craft/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY packages/ packages/
+COPY packages/domain/ packages/domain/
 COPY apps/craft/ apps/craft/
 
 ENV PYTHONPATH=/workspace/apps/craft/src:/workspace/apps/craft/generated:/workspace
 WORKDIR /workspace/apps/craft
 
 EXPOSE 50051
+HEALTHCHECK --interval=10s --timeout=5s --start-period=30s --retries=3 \
+    CMD ["python", "scripts/healthcheck.py"]
 
 CMD ["python", "scripts/run_server.py"]

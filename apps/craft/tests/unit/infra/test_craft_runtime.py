@@ -29,37 +29,53 @@ def _encode_image(
 )
 def test_infer_decodes_supported_images(
     image: np.ndarray,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     model = Mock()
-    prediction = torch.zeros((1, 32, 48, 2))
+    prediction = torch.zeros((1, 48, 80, 2))
     model.return_value = (prediction, None)
 
-    monkeypatch.setattr(
-        runtime.imgproc,
-        "resize_aspect_ratio",
-        lambda image, **kwargs: (
-            np.zeros((64, 96, 3), dtype=np.float32),
-            1.0,
-            (48, 32),
-        ),
-    )
-
-    monkeypatch.setattr(
-        runtime.imgproc,
-        "normalizeMeanVariance",
-        lambda image: image,
-    )
-
-    text_map, link_map, ratio = runtime.infer(
+    result = runtime.infer(
         (model, torch.device("cpu")),
         _encode_image(image),
     )
 
-    assert text_map.shape == (32, 48)
-    assert link_map.shape == (32, 48)
-    assert ratio == 1.0
-    model.assert_called_once()
+    assert result.score_text.shape == (48, 72)
+    assert result.score_link.shape == (48, 72)
+    assert result.image_size == (96, 64)
+    assert result.resized_size == (144, 96)
+    assert model.call_args.args[0].shape == (1, 3, 96, 160)
+
+
+def test_infer_crops_padding_but_preserves_last_pixel_on_odd_sizes() -> None:
+    model = Mock()
+    prediction = torch.ones((1, 48, 80, 2))
+    prediction[:, :38, :76, :] = 0
+    prediction[:, 37, 75, 0] = 0.5
+    model.return_value = (prediction, None)
+
+    result = runtime.infer(
+        (model, torch.device("cpu")),
+        _encode_image(np.zeros((50, 101, 3), dtype=np.uint8)),
+    )
+
+    assert result.image_size == (101, 50)
+    assert result.resized_size == (151, 75)
+    assert result.score_text.shape == result.score_link.shape == (38, 76)
+    assert result.score_text[-1, -1] == 0.5
+    assert np.count_nonzero(result.score_text) == 1
+    assert np.count_nonzero(result.score_link) == 0
+
+
+def test_infer_rejects_extreme_aspect_ratio_before_model_call() -> None:
+    model = Mock()
+
+    with pytest.raises(ValueError, match="aspect ratio is too extreme"):
+        runtime.infer(
+            (model, torch.device("cpu")),
+            _encode_image(np.zeros((1, 4096, 3), dtype=np.uint8)),
+        )
+
+    model.assert_not_called()
 
 
 @pytest.mark.parametrize(
