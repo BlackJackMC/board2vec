@@ -7,9 +7,12 @@ services:
     ports:
       - "50051:50051"
     env_file:
-      - .env.example
+      - .env
     environment:
       CRAFT_HOST: 0.0.0.0
+      CRAFT_MODEL_PATH: /models/craft_mlt_25k.pth
+    volumes:
+      - ./weights:/models:ro
     healthcheck:
       test: ["CMD", "python", "scripts/healthcheck.py"]
       interval: 10s

@@ -18,3 +18,5 @@ data/**
 .venv/
 
 **/grpc/generated/
+# CRAFT pretrained model weights
+apps/craft/weights/*.pth

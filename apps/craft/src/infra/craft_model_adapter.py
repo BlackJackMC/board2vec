@@ -15,7 +15,11 @@ class CraftInferenceAdapter(DetectionModelGateway):
         self._poly = False
 
     def predict(self, board: Board) -> Sequence[BoundingBox]:
-        score_text, score_link = runtime.infer(self._model, board.data)
+        score_text, score_link, target_ratio = runtime.infer(
+            self._model,
+            board.data,
+        )
+
         boxes, _ = craft_utils.getDetBoxes(
             score_text,
             score_link,
@@ -25,9 +29,21 @@ class CraftInferenceAdapter(DetectionModelGateway):
             self._poly,
         )
 
+        coordinate_scale = 2.0 / target_ratio
         domain_boxes = []
+
         for box in boxes:
-            corners = [(float(pt[0]), float(pt[1])) for pt in box]
-            domain_boxes.append(BoundingBox(corners=corners))
+            corners = [
+                (
+                    float(point[0] * coordinate_scale),
+                    float(point[1] * coordinate_scale),
+                )
+                for point in box
+            ]
+
+            try:
+                domain_boxes.append(BoundingBox(corners=corners))
+            except ValueError:
+                continue
 
         return domain_boxes

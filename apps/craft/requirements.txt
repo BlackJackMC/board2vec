@@ -1,3 +1,8 @@
 grpcio==1.85.4
 protobuf==7.35.1
 boto3==1.44.12
+torch==2.15.0
+torchvision==0.29.2
+opencv-python-headless==5.1.0
+numpy==2.4.3
+scikit-image==0.26.0
