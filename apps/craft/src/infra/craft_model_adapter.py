@@ -1,3 +1,4 @@
+import math
 from collections.abc import Sequence
 
 from app.interfaces.detection_model import DetectionModelGateway
@@ -19,6 +20,9 @@ class CraftInferenceAdapter(DetectionModelGateway):
             self._model,
             board.data,
         )
+
+        if not math.isfinite(target_ratio) or target_ratio <= 0:
+            raise ValueError("Target ratio must be a finite positive number.")
 
         boxes, _ = craft_utils.getDetBoxes(
             score_text,

@@ -7,5 +7,5 @@ class MockImageRetriever(ImageRetrieverGateway):
         return Board(
             id=image_id,
             data=b"mock_image_data",
-            extension="png",
+            extension=".png",
         )

@@ -31,6 +31,12 @@ class CraftDetectionServicer(craft_pb2_grpc.CraftDetectionServiceServicer):
                 str(error),
             )
 
+        except FileNotFoundError as error:
+            context.abort(
+                grpc.StatusCode.NOT_FOUND,
+                str(error),
+            )
+
         except Exception:  # noqa: BLE001
             context.abort(
                 grpc.StatusCode.INTERNAL,

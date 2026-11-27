@@ -1,6 +1,8 @@
 import os
+from pathlib import PurePosixPath
 
 import boto3
+from botocore.exceptions import ClientError
 
 from app.interfaces.image_retriever import ImageRetrieverGateway
 from packages.domain.entities import Board
@@ -18,12 +20,34 @@ class CdnImageRetriever(ImageRetrieverGateway):
         self._bucket = os.environ["CDN_BUCKET"]
 
     def retrieve(self, image_id: str) -> Board:
-        response = self._s3_client.get_object(
-            Bucket=self._bucket,
-            Key=image_id,
-        )
-        image_data = response["Body"].read()
-        extension = image_id.split(".")[-1] if "." in image_id else ""
+        if not image_id or not image_id.strip():
+            raise ValueError("image_id must not be empty.")
+
+        try:
+            response = self._s3_client.get_object(
+                Bucket=self._bucket,
+                Key=image_id,
+            )
+        except ClientError as error:
+            error_code = error.response.get("Error", {}).get("Code")
+            status_code = error.response.get("ResponseMetadata", {}).get("HTTPStatusCode")
+
+            if error_code in {"NoSuchKey", "NotFound", "404"} or status_code == 404:
+                raise FileNotFoundError(f"Image '{image_id}' was not found.") from error
+
+            raise
+
+        body = response["Body"]
+
+        try:
+            image_data = body.read()
+        finally:
+            body.close()
+
+        if not image_data:
+            raise ValueError("Retrieved image data must not be empty.")
+
+        extension = PurePosixPath(image_id).suffix.lower()
 
         return Board(
             id=image_id,

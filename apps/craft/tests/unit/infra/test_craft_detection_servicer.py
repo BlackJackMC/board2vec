@@ -80,3 +80,24 @@ def test_detect_hides_unexpected_internal_error() -> None:
         grpc.StatusCode.INTERNAL,
         "An internal error occurred.",
     )
+
+
+def test_detect_maps_missing_image_to_not_found() -> None:
+    use_case = Mock(spec=DetectRegions)
+    use_case.execute.side_effect = FileNotFoundError("Image not found.")
+
+    servicer = CraftDetectionServicer(use_case)
+
+    request = craft_pb2.DetectRequest(image_id="missing.png")
+    context = Mock()
+    context.abort.side_effect = grpc.RpcError("aborted")
+
+    try:
+        servicer.Detect(request, context)
+    except grpc.RpcError:
+        pass
+
+    context.abort.assert_called_once_with(
+        grpc.StatusCode.NOT_FOUND,
+        "Image not found.",
+    )
