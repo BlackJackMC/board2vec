@@ -8,26 +8,11 @@ import pytest
 
 import craft_pb2
 import craft_pb2_grpc
-from app.interfaces.image_retriever import ImageRetrieverGateway
 from app.use_cases.detect_regions import DetectRegions
 from infra.craft_model_adapter import CraftInferenceAdapter
 from infra.grpc.craft_detection_servicer import CraftDetectionServicer
-from packages.domain.entities import Board
-
-
-class FixtureImageRetriever(ImageRetrieverGateway):
-    def __init__(self, image_data: bytes) -> None:
-        self._image_data = image_data
-
-    def retrieve(self, image_id: str) -> Board:
-        if image_id != "craft-grpc-real-test":
-            raise ValueError("Unknown image_id.")
-
-        return Board(
-            id=image_id,
-            data=self._image_data,
-            extension=".png",
-        )
+from infra.mock_image_retriever import MockImageRetriever
+from packages.domain.bounding_box import BoundingBox
 
 
 def test_grpc_detect_runs_real_craft_inference() -> None:
@@ -42,7 +27,7 @@ def test_grpc_detect_runs_real_craft_inference() -> None:
 
     height, width = image.shape[:2]
 
-    retriever = FixtureImageRetriever(image_data)
+    retriever = MockImageRetriever()
     detector = CraftInferenceAdapter()
     use_case = DetectRegions(
         image_retriever=retriever,
@@ -83,11 +68,11 @@ def test_grpc_detect_runs_real_craft_inference() -> None:
                 timeout=10,
             )
 
-        assert unknown_id_error.value.code() == grpc.StatusCode.INVALID_ARGUMENT
+        assert unknown_id_error.value.code() == grpc.StatusCode.NOT_FOUND
 
         response = stub.Detect(
             craft_pb2.DetectRequest(
-                image_id="craft-grpc-real-test",
+                image_id="smoke_test_image_id",
             ),
             timeout=60,
         )
@@ -97,13 +82,15 @@ def test_grpc_detect_runs_real_craft_inference() -> None:
         )
 
         for box in response.boxes:
-            assert len(box.corners) == 4
+            corners = tuple((point.x, point.y) for point in box.corners)
+            assert len(corners) == len(set(corners)) == 4
+            assert BoundingBox(corners).corners == corners
 
             for point in box.corners:
                 assert np.isfinite(point.x)
                 assert np.isfinite(point.y)
-                assert -2 <= point.x <= width + 2
-                assert -2 <= point.y <= height + 2
+                assert 0 <= point.x < width
+                assert 0 <= point.y < height
     finally:
         channel.close()
         server.stop(grace=0).wait()

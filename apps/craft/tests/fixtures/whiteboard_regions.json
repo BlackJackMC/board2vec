@@ -1,0 +1,31 @@
+{
+  "image": "whiteboard_rectified.png",
+  "image_id": "vid_0001_06480",
+  "source": "BOARD2VEC sample vid_0001/06480",
+  "source_board_corners": [[62, 43], [1223, 48], [1226, 681], [61, 677]],
+  "regions": [
+    {"category": "handwriting", "label": "System", "xyxy": [89, 177, 209, 225]},
+    {"category": "handwriting", "label": "of", "xyxy": [218, 174, 252, 212]},
+    {"category": "handwriting", "label": "Linear", "xyxy": [258, 175, 341, 207]},
+    {"category": "handwriting", "label": "Equations", "xyxy": [363, 167, 483, 211]},
+    {"category": "handwriting", "label": "What", "xyxy": [343, 303, 401, 339]},
+    {"category": "handwriting", "label": "does", "xyxy": [415, 309, 467, 337]},
+    {"category": "handwriting", "label": "this", "xyxy": [468, 303, 515, 332]},
+    {"category": "handwriting", "label": "represent?", "xyxy": [517, 296, 655, 340]},
+    {"category": "handwriting", "label": "Ambient", "xyxy": [343, 345, 438, 385]},
+    {"category": "handwriting", "label": "space?", "xyxy": [453, 343, 530, 393]},
+    {"category": "handwriting", "label": "Geometric", "xyxy": [117, 370, 240, 405]},
+    {"category": "handwriting", "label": "Way", "xyxy": [246, 372, 295, 417]},
+    {"category": "handwriting", "label": "Algebraic", "xyxy": [118, 413, 229, 463]},
+    {"category": "handwriting", "label": "Way", "xyxy": [235, 415, 285, 470]},
+    {"category": "formula", "label": "3x = 1", "xyxy": [125, 260, 211, 293]},
+    {"category": "formula", "label": "x+2y = 3", "xyxy": [114, 311, 239, 349]},
+    {"category": "formula", "label": "x = 1", "xyxy": [382, 258, 439, 290]},
+    {"category": "formula", "label": "R^1", "xyxy": [343, 392, 382, 440]},
+    {"category": "formula", "label": "R^2", "xyxy": [567, 372, 621, 422]},
+    {"category": "formula", "label": "R^3", "xyxy": [748, 369, 790, 422]},
+    {"category": "sketch", "label": "1D number line", "xyxy": [337, 457, 492, 512]},
+    {"category": "sketch", "label": "2D coordinate diagram", "xyxy": [535, 428, 667, 550]},
+    {"category": "sketch", "label": "3D coordinate diagram", "xyxy": [709, 423, 830, 556]}
+  ]
+}

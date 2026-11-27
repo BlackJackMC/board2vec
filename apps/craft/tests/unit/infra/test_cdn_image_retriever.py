@@ -16,6 +16,7 @@ def s3_client(monkeypatch: pytest.MonkeyPatch) -> Mock:
     monkeypatch.setenv("CDN_ACCESS_KEY", "test-access-key")
     monkeypatch.setenv("CDN_SECRET_KEY", "test-secret-key")
     monkeypatch.setenv("CDN_BUCKET", "board2vec")
+    monkeypatch.delenv("CRAFT_IMAGE_KEY_PREFIX", raising=False)
 
     monkeypatch.setattr(boto3, "client", Mock(return_value=client))
 
@@ -40,6 +41,21 @@ def test_retrieve_returns_board_and_closes_body(s3_client: Mock) -> None:
     )
     body.read.assert_called_once_with()
     body.close.assert_called_once_with()
+
+
+def test_retrieve_resolves_board_id_under_configured_prefix(
+    s3_client: Mock, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("CRAFT_IMAGE_KEY_PREFIX", "/rectified/")
+    body = Mock()
+    body.read.return_value = b"rectified-image"
+    s3_client.get_object.return_value = {"Body": body}
+
+    board = CdnImageRetriever().retrieve("board-001")
+
+    assert board.id == "board-001"
+    assert board.data == b"rectified-image"
+    s3_client.get_object.assert_called_once_with(Bucket="board2vec", Key="rectified/board-001")
 
 
 @pytest.mark.parametrize("image_id", ["", "   "])
@@ -68,9 +84,13 @@ def test_retrieve_rejects_empty_object_body(s3_client: Mock) -> None:
     body.close.assert_called_once_with()
 
 
+@pytest.mark.parametrize("prefix", ["", "rectified"])
 def test_retrieve_maps_missing_object_to_file_not_found(
     s3_client: Mock,
+    monkeypatch: pytest.MonkeyPatch,
+    prefix: str,
 ) -> None:
+    monkeypatch.setenv("CRAFT_IMAGE_KEY_PREFIX", prefix)
     error = ClientError(
         {
             "Error": {"Code": "NoSuchKey", "Message": "Not found"},
@@ -84,6 +104,9 @@ def test_retrieve_maps_missing_object_to_file_not_found(
 
     with pytest.raises(FileNotFoundError, match="was not found"):
         retriever.retrieve("missing.png")
+
+    expected_key = f"{prefix}/missing.png" if prefix else "missing.png"
+    s3_client.get_object.assert_called_once_with(Bucket="board2vec", Key=expected_key)
 
 
 def test_retrieve_propagates_other_s3_errors(s3_client: Mock) -> None:
