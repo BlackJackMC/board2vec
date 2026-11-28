@@ -2,10 +2,11 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+import hmac
 import os
 from uuid import UUID, uuid4
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Header, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -59,6 +60,9 @@ board_repository: BoardRepositoryPort = _build_default_repository()
 cdn_presigner: GaragePresigner | None = _build_default_presigner()
 
 
+MAX_UPLOAD_BYTES = 100 * 1024 * 1024
+
+
 class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -66,7 +70,7 @@ class StrictModel(BaseModel):
 class PresignRequest(StrictModel):
     filename: str = Field(min_length=1, max_length=255)
     content_type: str = Field(min_length=1, max_length=127)
-    size_bytes: int = Field(gt=0)
+    size_bytes: int = Field(gt=0, le=MAX_UPLOAD_BYTES)
 
 
 class UpdateBoardStatusRequest(StrictModel):
@@ -146,6 +150,7 @@ def problem(status: int, title: str, detail: str, instance: str) -> JSONResponse
 @app.exception_handler(StarletteHTTPException)
 async def http_error_handler(request: Request, exc: StarletteHTTPException) -> JSONResponse:
     titles = {
+        403: "Forbidden",
         404: "Not Found",
         409: "Conflict",
         413: "Payload Too Large",
@@ -224,10 +229,19 @@ def request_board_processing(board_id: UUID, request: Request) -> dict[str, str]
     return {"task_id": task_id, "status": "processing"}
 
 
-@app.patch("/api/v1/boards/{board_id}")
+@app.patch("/api/v1/boards/{board_id}", include_in_schema=False)
 def update_board_status(
-    board_id: UUID, payload: UpdateBoardStatusRequest
+    board_id: UUID,
+    payload: UpdateBoardStatusRequest,
+    x_internal_api_key: str | None = Header(default=None, alias="X-Internal-API-Key"),
 ) -> dict[str, str | None]:
+    expected_key = os.getenv("INTERNAL_API_KEY", "").strip()
+    if expected_key and (
+        not isinstance(x_internal_api_key, str)
+        or not hmac.compare_digest(x_internal_api_key, expected_key)
+    ):
+        raise StarletteHTTPException(status_code=403, detail="Forbidden.")
+
     record = board_repository.get(str(board_id))
     if record is None:
         raise StarletteHTTPException(status_code=404, detail="Board does not exist.")

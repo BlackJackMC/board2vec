@@ -15,6 +15,9 @@ logger = logging.getLogger(__name__)
 
 
 SVG_TAG = "{http://www.w3.org/2000/svg}svg"
+_ALLOWED_SVG_TAGS = frozenset(
+    {"svg", "g", "path", "polyline", "polygon", "line", "rect", "circle", "ellipse"}
+)
 _EXT_TO_CONTENT_TYPE = {
     ".png": "image/png",
     ".jpg": "image/jpeg",
@@ -74,7 +77,7 @@ class VectorizeBoardUseCase:
                 flat_svg = _compose_board_svg(rectified.size, region_svgs)
 
             derectified = self._rectifier.derectify(svg=flat_svg, rectification=rectified)
-            return derectified.svg
+            return _sanitize_svg(derectified.svg)
         finally:
             if self._cdn is not None and rectified_key is not None:
                 try:
@@ -128,4 +131,25 @@ def _compose_board_svg(
             raise ValueError("Expected an SVG document from the vectorizer")
         root.append(region)
 
+    return ET.tostring(root, encoding="unicode")
+
+
+def _sanitize_svg(svg_text: str) -> str:
+    root = ET.fromstring(svg_text)
+
+    def _clean(element: ET.Element) -> None:
+        for attr in list(element.attrib):
+            local_attr = attr.split("}")[-1].lower()
+            value = element.attrib[attr].strip().lower()
+            if local_attr.startswith("on") or value.startswith("javascript:"):
+                del element.attrib[attr]
+
+        for child in list(element):
+            local_tag = child.tag.split("}")[-1].lower()
+            if local_tag not in _ALLOWED_SVG_TAGS:
+                element.remove(child)
+            else:
+                _clean(child)
+
+    _clean(root)
     return ET.tostring(root, encoding="unicode")
