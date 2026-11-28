@@ -21,3 +21,12 @@ class EventPublisherGateway(ABC):
         board_id: str,
     ) -> EventPublishResultDTO:
         raise NotImplementedError
+
+    @abstractmethod
+    def publish_task_failed(
+        self,
+        *,
+        trace_id: str,
+        board_id: str,
+    ) -> EventPublishResultDTO:
+        raise NotImplementedError

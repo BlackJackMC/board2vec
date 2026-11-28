@@ -10,6 +10,7 @@ from typing import Any
 
 from dotenv import load_dotenv
 
+from app.interfaces.event_publisher import EventPublisherGateway
 from app.use_cases.process_board import ProcessBoardUseCase
 from app.use_cases.vectorize_board import VectorizeBoardUseCase
 from infra.cdn import GarageCdnStorage
@@ -21,6 +22,10 @@ from infra.rabbitmq import (
     BOARD_EVENTS_EXCHANGE,
     BOARD_UPLOADED_EVENT_TYPE,
     BOARD_UPLOADED_ROUTING_KEY,
+    DEAD_LETTER_EXCHANGE,
+    DEAD_LETTER_QUEUE_NAME,
+    DEAD_LETTER_ROUTING_KEY,
+    DEFAULT_MAX_RETRIES,
     DEFAULT_QUEUE_NAME,
     DEFAULT_RABBITMQ_URL,
     TASK_COMPLETED_EVENT_TYPE,
@@ -28,11 +33,14 @@ from infra.rabbitmq import (
     TASK_CREATED_EVENT_TYPE,
     TASK_CREATED_ROUTING_KEY,
     TASK_EVENTS_EXCHANGE,
+    TASK_FAILED_EVENT_TYPE,
+    TASK_FAILED_ROUTING_KEY,
     BoardUploadedEvent,
     InvalidEventError,
     RabbitMQEventPublisher,
     TaskCompletedEvent,
     TaskCreatedEvent,
+    TaskFailedEvent,
 )
 from infra.SigLIP2 import SigLIP2
 from packages.domain.bounding_box import BoundingBox
@@ -73,13 +81,18 @@ class InferencePipelineMQWorker:
         rabbitmq_url: str | None = None,
         queue_name: str = DEFAULT_QUEUE_NAME,
         prefetch_count: int = 1,
+        max_retries: int = DEFAULT_MAX_RETRIES,
         polygon_loader: PolygonLoader | None = None,
+        event_publisher: EventPublisherGateway | None = None,
     ) -> None:
         self._use_case = use_case
         self._rabbitmq_url = rabbitmq_url or os.getenv("RABBITMQ_URL", DEFAULT_RABBITMQ_URL)
         self._queue_name = queue_name
         self._prefetch_count = prefetch_count
+        self._max_retries = max(1, int(max_retries))
         self._polygon_loader = polygon_loader
+        self._event_publisher = event_publisher
+        self._retry_counts: dict[tuple[str, str], int] = {}
 
         self._connection: Any = None
         self._channel: Any = None
@@ -107,10 +120,27 @@ class InferencePipelineMQWorker:
             auto_delete=False,
         )
 
+        dlx_exchange = await self._channel.declare_exchange(
+            DEAD_LETTER_EXCHANGE,
+            aio_pika.ExchangeType.TOPIC,
+            durable=True,
+            auto_delete=False,
+        )
+        dlq = await self._channel.declare_queue(
+            DEAD_LETTER_QUEUE_NAME,
+            durable=True,
+            auto_delete=False,
+        )
+        await dlq.bind(dlx_exchange, routing_key=DEAD_LETTER_ROUTING_KEY)
+
         self._queue = await self._channel.declare_queue(
             self._queue_name,
             durable=True,
             auto_delete=False,
+            arguments={
+                "x-dead-letter-exchange": DEAD_LETTER_EXCHANGE,
+                "x-dead-letter-routing-key": DEAD_LETTER_ROUTING_KEY,
+            },
         )
         await self._queue.bind(
             self._board_exchange,
@@ -142,6 +172,7 @@ class InferencePipelineMQWorker:
             event.board_id,
         )
 
+        retry_key = (event.trace_id, event.board_id)
         try:
             polygon: BoundingBox | None = None
             if self._polygon_loader is not None:
@@ -159,6 +190,7 @@ class InferencePipelineMQWorker:
                 trace_id=event.trace_id,
             )
 
+            self._retry_counts.pop(retry_key, None)
             await message.ack()
             logger.info(
                 "Completed vectorization for board_id=%s (trace_id=%s)",
@@ -166,12 +198,39 @@ class InferencePipelineMQWorker:
                 event.trace_id,
             )
         except Exception:
-            logger.exception(
-                "Failed processing Board.Uploaded event (trace_id=%s, board_id=%s)",
-                event.trace_id,
-                event.board_id,
-            )
-            await message.nack(requeue=True)
+            attempts = self._retry_counts.get(retry_key, 0) + 1
+            if attempts < self._max_retries:
+                self._retry_counts[retry_key] = attempts
+                logger.exception(
+                    "Failed processing Board.Uploaded event (attempt %d/%d, trace_id=%s, board_id=%s); requeuing",
+                    attempts,
+                    self._max_retries,
+                    event.trace_id,
+                    event.board_id,
+                )
+                await message.nack(requeue=True)
+            else:
+                self._retry_counts.pop(retry_key, None)
+                logger.exception(
+                    "Exhausted %d attempts for Board.Uploaded event (trace_id=%s, board_id=%s); dead-lettering",
+                    self._max_retries,
+                    event.trace_id,
+                    event.board_id,
+                )
+                if self._event_publisher is not None:
+                    try:
+                        await asyncio.to_thread(
+                            self._event_publisher.publish_task_failed,
+                            trace_id=event.trace_id,
+                            board_id=event.board_id,
+                        )
+                    except Exception:
+                        logger.exception(
+                            "Failed to publish Task.Failed event (trace_id=%s, board_id=%s)",
+                            event.trace_id,
+                            event.board_id,
+                        )
+                await message.reject(requeue=False)
 
     async def stop(self) -> None:
         if self._queue is not None and self._consumer_tag is not None:
@@ -225,6 +284,7 @@ async def run_worker(
     rabbitmq_url: str | None = None,
     queue_name: str = DEFAULT_QUEUE_NAME,
     prefetch_count: int = 1,
+    max_retries: int = DEFAULT_MAX_RETRIES,
     polygon_loader: PolygonLoader | None = None,
 ) -> None:
     stop_event = asyncio.Event()
@@ -238,12 +298,15 @@ async def run_worker(
 
     with ExitStack() as stack:
         use_case = build_use_case(stack, rabbitmq_url=rabbitmq_url)
+        event_publisher = getattr(use_case, "_event_publisher", None)
         worker = InferencePipelineMQWorker(
             use_case=use_case,
             rabbitmq_url=rabbitmq_url,
             queue_name=queue_name,
             prefetch_count=prefetch_count,
+            max_retries=max_retries,
             polygon_loader=polygon_loader,
+            event_publisher=event_publisher,
         )
         await worker.start()
         try:
@@ -263,6 +326,7 @@ def main() -> None:
             rabbitmq_url=os.getenv("RABBITMQ_URL", DEFAULT_RABBITMQ_URL),
             queue_name=os.getenv("INFERENCE_QUEUE_NAME", DEFAULT_QUEUE_NAME),
             prefetch_count=int(os.getenv("RABBITMQ_PREFETCH_COUNT", "1")),
+            max_retries=int(os.getenv("RABBITMQ_MAX_RETRIES", str(DEFAULT_MAX_RETRIES))),
         )
     )
 

@@ -17,9 +17,11 @@ TASK_STATUS_QUEUE = "api_gateway.task.status"
 TASK_STATUS_ROUTING_KEY = "task.*"
 TASK_CREATED_EVENT_TYPE = "Task.Created"
 TASK_COMPLETED_EVENT_TYPE = "Task.Completed"
+TASK_FAILED_EVENT_TYPE = "Task.Failed"
 _EVENT_ROUTING_KEYS = {
     TASK_CREATED_EVENT_TYPE: "task.created",
     TASK_COMPLETED_EVENT_TYPE: "task.completed",
+    TASK_FAILED_EVENT_TYPE: "task.failed",
 }
 
 
