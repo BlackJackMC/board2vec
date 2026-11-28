@@ -23,7 +23,7 @@ class DeepSketchModel(SvgModelGateway):
         channel: grpc.Channel | None = None,
         refine: bool | None = None,
         rdp: bool | None = None,
-        timeout: float = 600.0,
+        timeout: float | None = None,
         max_message_bytes: int = DEFAULT_MAX_MESSAGE_BYTES,
     ) -> None:
         self.target = target or os.getenv(
@@ -32,7 +32,11 @@ class DeepSketchModel(SvgModelGateway):
         )
         self.refine = refine
         self.rdp = rdp
-        self.timeout = timeout
+        self.timeout = (
+            float(timeout)
+            if timeout is not None
+            else float(os.getenv("DEEPSKETCH_GRPC_TIMEOUT_SECONDS", "600.0"))
+        )
         self._owns_channel = channel is None
         self._channel = channel or grpc.insecure_channel(
             self.target,
