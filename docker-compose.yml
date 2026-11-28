@@ -20,6 +20,7 @@ services:
       timeout: 5s
       retries: 5
       start_period: 10s
+
   rabbitmq:
     image: rabbitmq:4-management
     container_name: board2vec-rabbitmq
@@ -66,8 +67,203 @@ services:
       retries: 5
       start_period: 10s
 
+  craft:
+    build:
+      context: .
+      dockerfile: apps/craft/Dockerfile
+    image: board2vec-craft:latest
+    container_name: board2vec-craft
+    restart: unless-stopped
+    ports:
+      - "${CRAFT_PORT:-50051}:50051"
+    env_file:
+      - apps/craft/.env.example
+    environment:
+      CRAFT_HOST: 0.0.0.0
+      CRAFT_USE_MOCK: "${CRAFT_USE_MOCK:-false}"
+      CRAFT_IMAGE_KEY_PREFIX: rectified
+      CRAFT_MODEL_PATH: /models/craft/craft_mlt_25k.pth
+      CDN_ENDPOINT: http://cdn:3900
+      CDN_REGION: ${CDN_REGION:-garage}
+      CDN_BUCKET: ${CDN_BUCKET:-board2vec}
+      CDN_ACCESS_KEY: ${CDN_ACCESS_KEY:-GK0123456789abcdef01234567}
+      CDN_SECRET_KEY: ${CDN_SECRET_KEY:-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef}
+    volumes:
+      - ./data/models/craft:/models/craft:ro
+    depends_on:
+      cdn:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "scripts/healthcheck.py"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  siglip2:
+    build:
+      context: .
+      dockerfile: apps/siglip2/Dockerfile
+    image: board2vec-siglip2:latest
+    container_name: board2vec-siglip2
+    restart: unless-stopped
+    ports:
+      - "${SIGLIP2_PORT:-50052}:50052"
+    environment:
+      SIGLIP2_HOST: "0.0.0.0"
+      SIGLIP2_PORT: "50052"
+      SIGLIP2_MAX_MESSAGE_BYTES: "${SIGLIP2_MAX_MESSAGE_BYTES:-16777216}"
+      SIGLIP2_RPC_WORKERS: "${SIGLIP2_RPC_WORKERS:-4}"
+      SIGLIP2_MAX_CONCURRENT_INFERENCES: "${SIGLIP2_MAX_CONCURRENT_INFERENCES:-1}"
+      HF_HOME: /home/siglip2/.cache/huggingface
+      HF_HUB_OFFLINE: "${HF_HUB_OFFLINE:-0}"
+      CDN_ENDPOINT: http://cdn:3900
+      CDN_REGION: ${CDN_REGION:-garage}
+      CDN_BUCKET: ${CDN_BUCKET:-board2vec}
+      CDN_ACCESS_KEY: ${CDN_ACCESS_KEY:-GK0123456789abcdef01234567}
+      CDN_SECRET_KEY: ${CDN_SECRET_KEY:-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef}
+    volumes:
+      - siglip2_weights:/home/siglip2/.cache/huggingface
+    depends_on:
+      cdn:
+        condition: service_healthy
+    stop_grace_period: 60s
+
+  inksight:
+    build:
+      context: .
+      dockerfile: apps/inksight/Dockerfile
+    image: board2vec-inksight:latest
+    container_name: board2vec-inksight
+    restart: unless-stopped
+    ports:
+      - "${INKSIGHT_PORT:-50053}:50053"
+    environment:
+      CDN_ENDPOINT: http://cdn:3900
+      CDN_REGION: ${CDN_REGION:-garage}
+      CDN_BUCKET: ${CDN_BUCKET:-board2vec}
+      CDN_ACCESS_KEY: ${CDN_ACCESS_KEY:-GK0123456789abcdef01234567}
+      CDN_SECRET_KEY: ${CDN_SECRET_KEY:-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef}
+      INKSIGHT_PORT: "50053"
+      INKSIGHT_MODEL_PATH: ${INKSIGHT_MODEL_PATH:-Derendering/InkSight-Small-p}
+    volumes:
+      - inksight_model_cache:/model-cache
+    depends_on:
+      cdn:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import grpc; grpc.channel_ready_future(grpc.insecure_channel('127.0.0.1:50053')).result(timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 5m
+
+  deepsketch:
+    build:
+      context: .
+      dockerfile: apps/deepsketch/Dockerfile
+    image: board2vec-deepsketch:latest
+    container_name: board2vec-deepsketch
+    restart: unless-stopped
+    ports:
+      - "${DEEPSKETCH_PORT:-50054}:50054"
+    environment:
+      DEEPSKETCH_HOST: 0.0.0.0
+      DEEPSKETCH_PORT: 50054
+      DEEPSKETCH_DEVICE: ${DEEPSKETCH_DEVICE:-cpu}
+      DEEPSKETCH_UDF_WEIGHTS: /models/deepsketch/udf_full.pth
+      DEEPSKETCH_NDC_WEIGHTS: /models/deepsketch/ndc_full.pth
+      CDN_ENDPOINT: http://cdn:3900
+      CDN_REGION: ${CDN_REGION:-garage}
+      CDN_BUCKET: ${CDN_BUCKET:-board2vec}
+      CDN_ACCESS_KEY: ${CDN_ACCESS_KEY:-GK0123456789abcdef01234567}
+      CDN_SECRET_KEY: ${CDN_SECRET_KEY:-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef}
+    volumes:
+      - ./data/models/deepsketch:/models/deepsketch:ro
+    depends_on:
+      cdn:
+        condition: service_healthy
+    stop_grace_period: 35s
+    healthcheck:
+      test: ["CMD", "python", "/app/apps/deepsketch/scripts/healthcheck.py"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+
+  inference_pipeline:
+    build:
+      context: .
+      dockerfile: apps/inference_pipeline/Dockerfile
+    image: board2vec-inference-pipeline:latest
+    container_name: board2vec-inference-pipeline
+    restart: unless-stopped
+    environment:
+      RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER:-board2vec_user}:${RABBITMQ_DEFAULT_PASS:-board2vec_password}@rabbitmq:5672/
+      RABBITMQ_PREFETCH_COUNT: ${RABBITMQ_PREFETCH_COUNT:-1}
+      CDN_ENDPOINT: http://cdn:3900
+      CDN_REGION: ${CDN_REGION:-garage}
+      CDN_BUCKET: ${CDN_BUCKET:-board2vec}
+      CDN_ACCESS_KEY: ${CDN_ACCESS_KEY:-GK0123456789abcdef01234567}
+      CDN_SECRET_KEY: ${CDN_SECRET_KEY:-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef}
+      DETECTION_SERVICE_URL: craft:50051
+      CLASSIFICATION_SERVICE_URL: siglip2:50052
+      HANDWRITING_SVG_SERVICE_URL: inksight:50053
+      SKETCH_SVG_SERVICE_URL: deepsketch:50054
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      cdn:
+        condition: service_healthy
+      craft:
+        condition: service_started
+      siglip2:
+        condition: service_started
+      inksight:
+        condition: service_started
+      deepsketch:
+        condition: service_started
+
+  api_gateway:
+    build:
+      context: .
+      dockerfile: apps/api_gateway/Dockerfile
+    image: board2vec-api-gateway:latest
+    container_name: board2vec-api-gateway
+    restart: unless-stopped
+    ports:
+      - "${API_GATEWAY_PORT:-8000}:8000"
+    environment:
+      BOARD_REPOSITORY_BACKEND: mongodb
+      DB_URL: mongodb://${MONGO_APP_USERNAME:-board2vec_user}:${MONGO_APP_PASSWORD:-board2vec_password}@mongodb:27017/${MONGO_INITDB_DATABASE:-board2vec}?authSource=${MONGO_INITDB_DATABASE:-board2vec}
+      DB_NAME: ${MONGO_INITDB_DATABASE:-board2vec}
+      RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER:-board2vec_user}:${RABBITMQ_DEFAULT_PASS:-board2vec_password}@rabbitmq:5672/
+      CDN_PRESIGN_ENABLED: "true"
+      CDN_ENDPOINT: http://cdn:3900
+      CDN_PUBLIC_ENDPOINT: ${CDN_PUBLIC_ENDPOINT:-http://localhost:3900}
+      CDN_REGION: ${CDN_REGION:-garage}
+      CDN_BUCKET: ${CDN_BUCKET:-board2vec}
+      CDN_ACCESS_KEY: ${CDN_ACCESS_KEY:-GK0123456789abcdef01234567}
+      CDN_SECRET_KEY: ${CDN_SECRET_KEY:-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef}
+      CORS_ALLOW_ORIGINS: ${CORS_ALLOW_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173}
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      cdn:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
 volumes:
   mongodb_data:
   rabbitmq_data:
   cdn_meta:
   cdn_data:
+  siglip2_weights:
+  inksight_model_cache:
