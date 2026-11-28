@@ -1,0 +1,16 @@
+.git
+.github
+.vscode
+.cache
+.pytest_cache
+.ruff_cache
+.venv*
+**/__pycache__
+**/*.pyc
+**/*.pyo
+data/
+docs/
+tests/
+meeting-intelligence-assistant-frontend/
+*.log
+.env
