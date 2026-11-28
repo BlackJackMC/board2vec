@@ -28,14 +28,18 @@ class SigLIP2(ClassificationModelGateway):
         target: str | None = None,
         *,
         channel: grpc.Channel | None = None,
-        timeout: float = 60.0,
+        timeout: float | None = None,
         max_message_bytes: int = DEFAULT_MAX_MESSAGE_BYTES,
     ) -> None:
         self.target = target or os.getenv(
             "CLASSIFICATION_SERVICE_URL",
             DEFAULT_CLASSIFICATION_SERVICE_URL,
         )
-        self.timeout = timeout
+        self.timeout = (
+            float(timeout)
+            if timeout is not None
+            else float(os.getenv("SIGLIP2_GRPC_TIMEOUT_SECONDS", "60.0"))
+        )
         self._owns_channel = channel is None
         self._channel = channel or grpc.insecure_channel(
             self.target,

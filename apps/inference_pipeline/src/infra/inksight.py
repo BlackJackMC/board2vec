@@ -22,7 +22,7 @@ class InkSightModel(SvgModelGateway):
         target: str | None = None,
         *,
         channel: grpc.Channel | None = None,
-        timeout: float = 600.0,
+        timeout: float | None = None,
         max_message_bytes: int = DEFAULT_MAX_MESSAGE_BYTES,
         max_regions_per_request: int = DEFAULT_MAX_REGIONS_PER_REQUEST,
     ) -> None:
@@ -30,7 +30,11 @@ class InkSightModel(SvgModelGateway):
             "HANDWRITING_SVG_SERVICE_URL",
             DEFAULT_HANDWRITING_SVG_SERVICE_URL,
         )
-        self.timeout = timeout
+        self.timeout = (
+            float(timeout)
+            if timeout is not None
+            else float(os.getenv("INKSIGHT_GRPC_TIMEOUT_SECONDS", "600.0"))
+        )
         self.max_regions_per_request = max(1, int(max_regions_per_request))
         self._owns_channel = channel is None
         self._channel = channel or grpc.insecure_channel(

@@ -111,6 +111,7 @@ app.state.pipeline_task_status_consumer = RabbitMQTaskStatusConsumer(
     app.state.apply_pipeline_task_status.execute
 )
 ALLOWED_STATUSES = {"pending", "processing", "completed", "failed", "canceled"}
+ALLOWED_IMAGE_CONTENT_TYPES = {"image/jpeg", "image/png", "image/webp"}
 
 
 def configure_board_event_publisher(publisher: BoardEventPublisherPort) -> None:
@@ -178,8 +179,12 @@ def get_welcome() -> dict[str, str]:
 
 @app.post("/api/v1/boards", status_code=201)
 def create_board_upload(payload: PresignRequest) -> dict[str, object]:
-    if not payload.content_type.lower().startswith("image/"):
-        raise StarletteHTTPException(status_code=415, detail="Only image uploads are supported.")
+    media_type = payload.content_type.split(";", 1)[0].strip().lower()
+    if media_type not in ALLOWED_IMAGE_CONTENT_TYPES:
+        raise StarletteHTTPException(
+            status_code=415,
+            detail="Only JPEG, PNG, and WebP image uploads are supported.",
+        )
 
     board_id = str(uuid4())
     board_repository.create(
