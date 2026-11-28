@@ -30,6 +30,10 @@ class ApplyPipelineTaskStatus:
                 if self._result_url_builder is not None and board.result_url is None:
                     board.result_url = self._result_url_builder(board_id)
                 updated = True
+        elif event_type == "Task.Failed":
+            if board.status in {"pending", "processing"}:
+                board.status = "failed"
+                updated = True
         else:
             raise ValueError(f"Unsupported pipeline task event: {event_type}")
 

@@ -14,10 +14,15 @@ from app.interfaces.event_publisher import EventPublisherGateway
 
 DEFAULT_RABBITMQ_URL = "amqp://board2vec_user:board2vec_password@localhost:5672/"
 DEFAULT_QUEUE_NAME = "inference_pipeline.board.uploaded"
+DEFAULT_MAX_RETRIES = 3
 
 BOARD_EVENTS_EXCHANGE = "board_events_exchange"
 BOARD_UPLOADED_ROUTING_KEY = "board.uploaded"
 BOARD_UPLOADED_EVENT_TYPE = "Board.Uploaded"
+
+DEAD_LETTER_EXCHANGE = "board_events_dlx"
+DEAD_LETTER_QUEUE_NAME = "inference_pipeline.board.uploaded.dlq"
+DEAD_LETTER_ROUTING_KEY = "board.uploaded.dead"
 
 TASK_EVENTS_EXCHANGE = "task_events_exchange"
 TASK_CREATED_ROUTING_KEY = "task.created"
@@ -25,6 +30,9 @@ TASK_CREATED_EVENT_TYPE = "Task.Created"
 
 TASK_COMPLETED_ROUTING_KEY = "task.completed"
 TASK_COMPLETED_EVENT_TYPE = "Task.Completed"
+
+TASK_FAILED_ROUTING_KEY = "task.failed"
+TASK_FAILED_EVENT_TYPE = "Task.Failed"
 
 
 class InvalidEventError(ValueError):
@@ -112,6 +120,14 @@ def TaskCompletedEvent(*, trace_id: str, board_id: str) -> TaskStatusEvent:
         trace_id=trace_id,
         board_id=board_id,
         event_type=TASK_COMPLETED_EVENT_TYPE,
+    )
+
+
+def TaskFailedEvent(*, trace_id: str, board_id: str) -> TaskStatusEvent:
+    return TaskStatusEvent(
+        trace_id=trace_id,
+        board_id=board_id,
+        event_type=TASK_FAILED_EVENT_TYPE,
     )
 
 
@@ -233,6 +249,17 @@ class RabbitMQEventPublisher(EventPublisherGateway):
         validated_board_id = validate_uuid(board_id, field_name="board_id")
         event = TaskCompletedEvent(trace_id=validated_trace_id, board_id=validated_board_id)
         return self._publish(event=event, routing_key=TASK_COMPLETED_ROUTING_KEY)
+
+    def publish_task_failed(
+        self,
+        *,
+        trace_id: str,
+        board_id: str,
+    ) -> EventPublishResultDTO:
+        validated_trace_id = validate_uuid(trace_id, field_name="trace_id")
+        validated_board_id = validate_uuid(board_id, field_name="board_id")
+        event = TaskFailedEvent(trace_id=validated_trace_id, board_id=validated_board_id)
+        return self._publish(event=event, routing_key=TASK_FAILED_ROUTING_KEY)
 
     def close(self) -> None:
         with self._lock:
