@@ -1,4 +1,5 @@
 from collections.abc import Mapping, Sequence
+import logging
 from xml.etree import ElementTree as ET
 
 from app.interfaces.cdn_storage import CdnStorageGateway
@@ -9,6 +10,8 @@ from app.interfaces.svg_model import SvgModelGateway
 from packages.domain.bounding_box import BoundingBox
 from packages.domain.entities import Board
 from packages.domain.region_type import RegionType
+
+logger = logging.getLogger(__name__)
 
 
 SVG_TAG = "{http://www.w3.org/2000/svg}svg"
@@ -44,31 +47,44 @@ class VectorizeBoardUseCase:
         task_id: str | None = None,
     ) -> str:
         rectified = self._rectifier.rectify(board=board, bounding_box=polygon)
+        rectified_key: str | None = None
         if self._cdn is not None and rectified.board.id:
             ext = rectified.board.extension.lower()
             if ext and not ext.startswith("."):
                 ext = f".{ext}"
+            rectified_key = f"rectified/{rectified.board.id}"
             self._cdn.upload_object(
-                key=f"rectified/{rectified.board.id}",
+                key=rectified_key,
                 data=rectified.board.data,
                 content_type=_EXT_TO_CONTENT_TYPE.get(ext, "image/png"),
             )
 
-        detection = self._detector.predict(board=rectified.board)
-        if not detection.boxes:
-            flat_svg = _compose_board_svg(rectified.size, [])
-        else:
-            classification = self._classifier.predict(rectified.board, detection.boxes)
-            region_svgs = self._vectorize_regions(
-                rectified.board,
-                detection.boxes,
-                classification.labels,
-                task_id=task_id,
-            )
-            flat_svg = _compose_board_svg(rectified.size, region_svgs)
+        try:
+            detection = self._detector.predict(board=rectified.board)
+            if not detection.boxes:
+                flat_svg = _compose_board_svg(rectified.size, [])
+            else:
+                classification = self._classifier.predict(rectified.board, detection.boxes)
+                region_svgs = self._vectorize_regions(
+                    rectified.board,
+                    detection.boxes,
+                    classification.labels,
+                    task_id=task_id,
+                )
+                flat_svg = _compose_board_svg(rectified.size, region_svgs)
 
-        derectified = self._rectifier.derectify(svg=flat_svg, rectification=rectified)
-        return derectified.svg
+            derectified = self._rectifier.derectify(svg=flat_svg, rectification=rectified)
+            return derectified.svg
+        finally:
+            if self._cdn is not None and rectified_key is not None:
+                try:
+                    self._cdn.delete_object(rectified_key)
+                except Exception:
+                    logger.warning(
+                        "Failed to clean up temporary rectified image %s from CDN",
+                        rectified_key,
+                        exc_info=True,
+                    )
 
     def _vectorize_regions(
         self,

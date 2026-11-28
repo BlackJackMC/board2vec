@@ -16,3 +16,7 @@ class CdnStorageGateway(ABC):
     @abstractmethod
     def download_object(self, key: str) -> CdnDownloadResultDTO:
         raise NotImplementedError
+
+    @abstractmethod
+    def delete_object(self, key: str) -> None:
+        raise NotImplementedError

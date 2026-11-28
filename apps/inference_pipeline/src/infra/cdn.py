@@ -172,6 +172,22 @@ class GarageCdnStorage(CdnStorageGateway):
             content_type=response.headers.get("content-type"),
         )
 
+    def delete_object(self, key: str) -> None:
+        if not key:
+            raise ValueError("Object key is required to delete from CDN")
+
+        normalized_key = key.lstrip("/")
+        url, canonical_uri = self._object_url(normalized_key)
+        headers = self._sign_headers(
+            method="DELETE",
+            canonical_uri=canonical_uri,
+            payload=b"",
+        )
+
+        response = self._client.delete(url, headers=headers)
+        if response.status_code != 404:
+            response.raise_for_status()
+
     def close(self) -> None:
         if self._owns_client:
             self._client.close()
