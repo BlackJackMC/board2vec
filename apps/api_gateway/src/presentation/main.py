@@ -3,14 +3,15 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 import hmac
+import math
 import os
 from uuid import UUID, uuid4
 
-from fastapi import FastAPI, Header, Request
+from fastapi import Body, FastAPI, Header, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.ports.board_repository import BoardRepositoryPort
@@ -76,6 +77,41 @@ class PresignRequest(StrictModel):
 class UpdateBoardStatusRequest(StrictModel):
     status: str
     result_url: str | None = None
+
+
+def _is_convex_quad(points: list[list[float]]) -> bool:
+    cross_products: list[float] = []
+    for index in range(4):
+        p0 = points[index]
+        p1 = points[(index + 1) % 4]
+        p2 = points[(index + 2) % 4]
+        dx1, dy1 = p1[0] - p0[0], p1[1] - p0[1]
+        dx2, dy2 = p2[0] - p1[0], p2[1] - p1[1]
+        cross_products.append(dx1 * dy2 - dy1 * dx2)
+    return all(cp > 0 for cp in cross_products) or all(cp < 0 for cp in cross_products)
+
+
+class ProcessBoardRequest(StrictModel):
+    polygon: list[list[float]] | None = None
+
+    @field_validator("polygon")
+    @classmethod
+    def validate_polygon(cls, value: list[list[float]] | None) -> list[list[float]] | None:
+        if value is None:
+            return None
+        if len(value) != 4:
+            raise ValueError("polygon must have exactly 4 corners.")
+        normalized: list[list[float]] = []
+        for corner in value:
+            if len(corner) != 2:
+                raise ValueError("Each polygon corner must have [x, y] coordinates.")
+            x, y = float(corner[0]), float(corner[1])
+            if not (math.isfinite(x) and math.isfinite(y)) or x < 0 or y < 0:
+                raise ValueError("Polygon coordinates must be finite non-negative numbers.")
+            normalized.append([x, y])
+        if not _is_convex_quad(normalized):
+            raise ValueError("Polygon corners must form a strictly convex quadrilateral.")
+        return normalized
 
 
 @asynccontextmanager
@@ -214,7 +250,11 @@ def get_board_status(board_id: UUID) -> dict[str, str | None]:
 
 
 @app.post("/api/v1/boards/{board_id}/process", status_code=202)
-def request_board_processing(board_id: UUID, request: Request) -> dict[str, str]:
+def request_board_processing(
+    board_id: UUID,
+    request: Request,
+    payload: ProcessBoardRequest | None = Body(default=None),
+) -> dict[str, str]:
     use_case = request.app.state.start_board_processing
     if use_case is None:
         raise StarletteHTTPException(
@@ -222,8 +262,9 @@ def request_board_processing(board_id: UUID, request: Request) -> dict[str, str]
             detail="Board event publisher is not configured.",
         )
 
+    polygon = payload.polygon if payload is not None else None
     try:
-        task_id = use_case.execute(str(board_id))
+        task_id = use_case.execute(str(board_id), polygon=polygon)
     except BoardNotFoundError as error:
         raise StarletteHTTPException(status_code=404, detail=str(error)) from error
     except BoardNotReadyError as error:

@@ -19,7 +19,11 @@ class StartBoardProcessing:
         self._repository = repository
         self._publisher = publisher
 
-    def execute(self, board_id: str) -> str:
+    def execute(
+        self,
+        board_id: str,
+        polygon: list[list[float]] | None = None,
+    ) -> str:
         if not board_id:
             raise ValueError("board_id must not be empty")
 
@@ -30,12 +34,19 @@ class StartBoardProcessing:
             raise BoardNotReadyError("Board is not waiting to be processed.")
 
         trace_id = str(uuid4())
+        previous_polygon = board.polygon
         board.status = "processing"
+        if polygon is not None:
+            board.polygon = polygon
         self._repository.save(board_id, board)
         try:
-            self._publisher.publish_board_uploaded(board_id, trace_id)
+            if polygon is not None:
+                self._publisher.publish_board_uploaded(board_id, trace_id, polygon=polygon)
+            else:
+                self._publisher.publish_board_uploaded(board_id, trace_id)
         except Exception:
             board.status = "pending"
+            board.polygon = previous_polygon
             self._repository.save(board_id, board)
             raise
         return trace_id

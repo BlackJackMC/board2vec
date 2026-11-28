@@ -17,7 +17,12 @@ class RabbitMQBoardEventPublisher:
         self.rabbitmq_url = rabbitmq_url or os.getenv("RABBITMQ_URL", DEFAULT_RABBITMQ_URL)
         self._pika = pika_module
 
-    def publish_board_uploaded(self, board_id: str, trace_id: str) -> None:
+    def publish_board_uploaded(
+        self,
+        board_id: str,
+        trace_id: str,
+        polygon: list[list[float]] | None = None,
+    ) -> None:
         board_id = str(UUID(board_id))
         trace_id = str(UUID(trace_id))
         connection = None
@@ -39,10 +44,13 @@ class RabbitMQBoardEventPublisher:
                 auto_delete=False,
             )
             channel.confirm_delivery()
+            payload: dict[str, object] = {"boardId": board_id}
+            if polygon is not None:
+                payload["polygon"] = [[float(x), float(y)] for x, y in polygon]
             confirmed = channel.basic_publish(
                 exchange=BOARD_EVENTS_EXCHANGE,
                 routing_key=BOARD_UPLOADED_ROUTING_KEY,
-                body=json.dumps({"boardId": board_id}).encode("utf-8"),
+                body=json.dumps(payload).encode("utf-8"),
                 properties=self._pika.BasicProperties(
                     headers={"trace-id": trace_id, "event-type": BOARD_UPLOADED_EVENT_TYPE},
                     content_type="application/json",

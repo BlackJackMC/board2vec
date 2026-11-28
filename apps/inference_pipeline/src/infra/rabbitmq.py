@@ -48,11 +48,20 @@ def validate_uuid(value: Any, *, field_name: str) -> str:
         raise InvalidEventError(f"{field_name} is not a valid UUID: {value!r}") from error
 
 
+PolygonCorners = tuple[
+    tuple[float, float],
+    tuple[float, float],
+    tuple[float, float],
+    tuple[float, float],
+]
+
+
 @dataclass(frozen=True, slots=True)
 class BoardUploadedEvent:
     trace_id: str
     board_id: str
     event_type: str = BOARD_UPLOADED_EVENT_TYPE
+    polygon: PolygonCorners | None = None
 
     @classmethod
     def from_amqp(
@@ -88,7 +97,27 @@ class BoardUploadedEvent:
             raise InvalidEventError("Message payload must be a JSON object")
 
         board_id = validate_uuid(payload.get("boardId"), field_name="payload.boardId")
-        return cls(trace_id=trace_id, board_id=board_id)
+        raw_polygon = payload.get("polygon")
+        polygon = _parse_polygon(raw_polygon) if raw_polygon is not None else None
+        return cls(trace_id=trace_id, board_id=board_id, polygon=polygon)
+
+
+def _parse_polygon(raw: Any) -> PolygonCorners:
+    if not isinstance(raw, list) or len(raw) != 4:
+        raise InvalidEventError("payload.polygon must be a list of 4 [x, y] corners")
+    points: list[tuple[float, float]] = []
+    for corner in raw:
+        if (
+            not isinstance(corner, list)
+            or len(corner) != 2
+            or isinstance(corner[0], bool)
+            or isinstance(corner[1], bool)
+            or not isinstance(corner[0], (int, float))
+            or not isinstance(corner[1], (int, float))
+        ):
+            raise InvalidEventError("Each polygon corner must be a numeric [x, y] pair")
+        points.append((float(corner[0]), float(corner[1])))
+    return (points[0], points[1], points[2], points[3])
 
 
 @dataclass(frozen=True, slots=True)

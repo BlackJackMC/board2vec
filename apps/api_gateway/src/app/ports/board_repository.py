@@ -9,6 +9,7 @@ class BoardRecordPort(Protocol):
     filename: str
     content_type: str
     size_bytes: int
+    polygon: list[list[float]] | None
 
 
 class BoardRepositoryPort(Protocol):
