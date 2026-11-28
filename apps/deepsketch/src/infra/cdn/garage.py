@@ -28,7 +28,7 @@ class GarageImageReader(ImageReader):
 
     def read(self, board_id: str, extension: str = ".png") -> bytes:
         ext = extension if extension.startswith(".") else f".{extension}"
-        keys = [f"boards/{board_id}{ext}"]
+        keys = [f"rectified/{board_id}", f"boards/{board_id}{ext}"]
         if ext != ".png":
             keys.append(f"boards/{board_id}.png")
 
