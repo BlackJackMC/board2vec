@@ -2,10 +2,12 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+import os
 from uuid import UUID, uuid4
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -18,11 +20,43 @@ from app.use_cases.start_processing import (
     BoardNotReadyError,
     StartBoardProcessing,
 )
+from infra.garage_presigner import GaragePresigner
 from infra.memory_repository import board_repository as memory_board_repository
-from infra.rabbitmq_publisher import RabbitMQBoardEventPublisher
+from infra.mongo_repository import MongoBoardRepository
 from infra.rabbitmq_consumer import RabbitMQTaskStatusConsumer
+from infra.rabbitmq_publisher import RabbitMQBoardEventPublisher
 
-board_repository: BoardRepositoryPort = memory_board_repository
+DEFAULT_CORS_ORIGINS = (
+    "http://localhost:3000,http://127.0.0.1:3000,"
+    "http://localhost:5173,http://127.0.0.1:5173"
+)
+
+
+def _is_truthy(value: str | None) -> bool:
+    return (value or "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _build_default_repository() -> BoardRepositoryPort:
+    backend = os.getenv("BOARD_REPOSITORY_BACKEND", "memory").strip().lower()
+    if backend == "mongodb":
+        return MongoBoardRepository()
+    return memory_board_repository
+
+
+def _build_default_presigner() -> GaragePresigner | None:
+    if _is_truthy(os.getenv("CDN_PRESIGN_ENABLED")):
+        return GaragePresigner()
+    return None
+
+
+def _parse_cors_origins() -> list[str]:
+    raw = os.getenv("CORS_ALLOW_ORIGINS", DEFAULT_CORS_ORIGINS)
+    origins = [origin.strip() for origin in raw.split(",") if origin.strip()]
+    return origins or ["*"]
+
+
+board_repository: BoardRepositoryPort = _build_default_repository()
+cdn_presigner: GaragePresigner | None = _build_default_presigner()
 
 
 class StrictModel(BaseModel):
@@ -47,15 +81,28 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         yield
     finally:
         application.state.pipeline_task_status_consumer.stop()
+        close_repo = getattr(board_repository, "close", None)
+        if callable(close_repo):
+            close_repo()
 
 
 app = FastAPI(title="Board2Vec API", version="1.0.0-alpha", lifespan=lifespan)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_parse_cors_origins(),
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["*"],
+)
 app.state.board_event_publisher = RabbitMQBoardEventPublisher()
 app.state.start_board_processing = StartBoardProcessing(
     board_repository,
     app.state.board_event_publisher,
 )
-app.state.apply_pipeline_task_status = ApplyPipelineTaskStatus(board_repository)
+app.state.apply_pipeline_task_status = ApplyPipelineTaskStatus(
+    board_repository,
+    result_url_builder=cdn_presigner.result_object_url if cdn_presigner is not None else None,
+)
 app.state.pipeline_task_status_consumer = RabbitMQTaskStatusConsumer(
     app.state.apply_pipeline_task_status.execute
 )
@@ -65,6 +112,28 @@ ALLOWED_STATUSES = {"pending", "processing", "completed", "failed", "canceled"}
 def configure_board_event_publisher(publisher: BoardEventPublisherPort) -> None:
     app.state.board_event_publisher = publisher
     app.state.start_board_processing = StartBoardProcessing(board_repository, publisher)
+
+
+def configure_board_repository(repository: BoardRepositoryPort) -> None:
+    global board_repository
+    board_repository = repository
+    app.state.start_board_processing = StartBoardProcessing(
+        board_repository,
+        app.state.board_event_publisher,
+    )
+    app.state.apply_pipeline_task_status = ApplyPipelineTaskStatus(
+        board_repository,
+        result_url_builder=cdn_presigner.result_object_url if cdn_presigner is not None else None,
+    )
+
+
+def configure_cdn_presigner(presigner: GaragePresigner | None) -> None:
+    global cdn_presigner
+    cdn_presigner = presigner
+    app.state.apply_pipeline_task_status = ApplyPipelineTaskStatus(
+        board_repository,
+        result_url_builder=cdn_presigner.result_object_url if cdn_presigner is not None else None,
+    )
 
 
 def problem(status: int, title: str, detail: str, instance: str) -> JSONResponse:
@@ -114,10 +183,15 @@ def create_board_upload(payload: PresignRequest) -> dict[str, object]:
         content_type=payload.content_type,
         size_bytes=payload.size_bytes,
     )
+    if cdn_presigner is not None:
+        upload_url, expires_in = cdn_presigner.presign_upload(board_id)
+    else:
+        upload_url = f"https://storage.example.test/uploads/{board_id}"
+        expires_in = 300
     return {
         "image_id": board_id,
-        "upload_url": f"https://storage.example.test/uploads/{board_id}",
-        "expires_in": 300,
+        "upload_url": upload_url,
+        "expires_in": expires_in,
     }
 
 
@@ -165,6 +239,7 @@ def update_board_status(
     record.status = payload.status
     if "result_url" in payload.model_fields_set:
         record.result_url = payload.result_url
+    board_repository.save(str(board_id), record)
     return {"result_url": record.result_url, "status": record.status}
 
 
@@ -175,9 +250,14 @@ def create_board_download(board_id: UUID) -> dict[str, object]:
         raise StarletteHTTPException(status_code=404, detail="Board does not exist.")
     if record.status != "completed" or record.result_url is None:
         raise StarletteHTTPException(status_code=409, detail="Board result is not ready to download.")
+    if cdn_presigner is not None:
+        download_url, expires_in = cdn_presigner.presign_download(str(board_id))
+    else:
+        download_url = f"https://storage.example.test/downloads/{board_id}"
+        expires_in = 300
     return {
-        "download_url": f"https://storage.example.test/downloads/{board_id}",
-        "expires_in": 300,
+        "download_url": download_url,
+        "expires_in": expires_in,
     }
 
 
