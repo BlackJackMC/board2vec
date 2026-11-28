@@ -11,6 +11,7 @@ from app.use_cases.vectorize_board import VectorizeBoardUseCase
 from packages.domain.bounding_box import BoundingBox
 from packages.domain.entities import Board
 
+_MAX_IMAGE_DIMENSION = 8192
 _CONTENT_TYPE_TO_EXT = {
     "image/png": ".png",
     "image/jpeg": ".jpg",
@@ -68,7 +69,8 @@ class ProcessBoardUseCase:
             extension=extension,
         )
 
-        resolved_polygon = polygon or _full_frame_polygon(downloaded.data)
+        width, height = _validate_image_dimensions(downloaded.data)
+        resolved_polygon = polygon or BoundingBox.from_xyxy(0, 0, width, height)
 
         svg = self._vectorize_board.execute(
             board=board,
@@ -95,12 +97,20 @@ class ProcessBoardUseCase:
         return uploaded
 
 
-def _full_frame_polygon(image_bytes: bytes) -> BoundingBox:
+def _validate_image_dimensions(
+    image_bytes: bytes,
+    *,
+    max_dimension: int = _MAX_IMAGE_DIMENSION,
+) -> tuple[int, int]:
     with Image.open(io.BytesIO(image_bytes)) as img:
         width, height = img.size
     if width <= 0 or height <= 0:
         raise ValueError(f"Invalid board image dimensions: {width}x{height}")
-    return BoundingBox.from_xyxy(0, 0, width, height)
+    if width > max_dimension or height > max_dimension:
+        raise ValueError(
+            f"Board image dimensions {width}x{height} exceed maximum allowed {max_dimension}px"
+        )
+    return width, height
 
 
 def _resolve_extension(*, key: str, content_type: str | None, default: str) -> str:
