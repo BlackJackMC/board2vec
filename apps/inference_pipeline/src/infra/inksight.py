@@ -1,5 +1,6 @@
 import os
 from collections.abc import Sequence
+import uuid
 
 import grpc
 
@@ -12,6 +13,7 @@ from packages.domain.entities import Board
 
 DEFAULT_HANDWRITING_SVG_SERVICE_URL = "localhost:50053"
 DEFAULT_MAX_MESSAGE_BYTES = 64 * 1024 * 1024
+DEFAULT_MAX_REGIONS_PER_REQUEST = 64
 
 
 class InkSightModel(SvgModelGateway):
@@ -22,12 +24,14 @@ class InkSightModel(SvgModelGateway):
         channel: grpc.Channel | None = None,
         timeout: float = 600.0,
         max_message_bytes: int = DEFAULT_MAX_MESSAGE_BYTES,
+        max_regions_per_request: int = DEFAULT_MAX_REGIONS_PER_REQUEST,
     ) -> None:
         self.target = target or os.getenv(
             "HANDWRITING_SVG_SERVICE_URL",
             DEFAULT_HANDWRITING_SVG_SERVICE_URL,
         )
         self.timeout = timeout
+        self.max_regions_per_request = max(1, int(max_regions_per_request))
         self._owns_channel = channel is None
         self._channel = channel or grpc.insecure_channel(
             self.target,
@@ -51,9 +55,21 @@ class InkSightModel(SvgModelGateway):
         if not board.id:
             raise ValueError("Board id is required for InkSight vectorization")
 
-        expected_ids = [str(index) for index in range(len(bounding_box))]
+        all_results: list[RegionVectorizationDTO] = []
+        for start in range(0, len(bounding_box), self.max_regions_per_request):
+            chunk = bounding_box[start : start + self.max_regions_per_request]
+            all_results.extend(self._predict_chunk(board.id, chunk))
+
+        return VectorizationResultDTO(results=tuple(all_results))
+
+    def _predict_chunk(
+        self,
+        board_id: str,
+        bounding_box: Sequence[BoundingBox],
+    ) -> list[RegionVectorizationDTO]:
+        expected_ids = [str(uuid.uuid4()) for _ in bounding_box]
         request = inksight_pb2.VectorizeRequest(
-            image_id=board.id,
+            image_id=board_id,
             regions=[
                 inksight_pb2.HandwritingRegion(
                     region_id=region_id,
@@ -76,14 +92,11 @@ class InkSightModel(SvgModelGateway):
         if len(by_region_id) == len(expected_ids) and all(
             region_id in by_region_id for region_id in expected_ids
         ):
-            ordered_results = tuple(by_region_id[region_id] for region_id in expected_ids)
-        else:
-            ordered_results = tuple(
-                RegionVectorizationDTO(region_id=item.region_id, svg=item.svg)
-                for item in response.results
-            )
-
-        return VectorizationResultDTO(results=ordered_results)
+            return [by_region_id[region_id] for region_id in expected_ids]
+        return [
+            RegionVectorizationDTO(region_id=item.region_id, svg=item.svg)
+            for item in response.results
+        ]
 
     def close(self) -> None:
         if self._owns_channel:
