@@ -5,7 +5,12 @@ from app.dtos.cdn import CdnDownloadResultDTO, CdnUploadResultDTO
 
 class CdnStorageGateway(ABC):
     @abstractmethod
-    def upload_svg(self, board_id: str, svg: str) -> CdnUploadResultDTO:
+    def upload_object(
+        self,
+        key: str,
+        data: bytes,
+        content_type: str,
+    ) -> CdnUploadResultDTO:
         raise NotImplementedError
 
     @abstractmethod

@@ -1,6 +1,7 @@
 from collections.abc import Mapping, Sequence
 from xml.etree import ElementTree as ET
 
+from app.interfaces.cdn_storage import CdnStorageGateway
 from app.interfaces.classification_model import ClassificationModelGateway
 from app.interfaces.detection_model import DetectionModelGateway
 from app.interfaces.rectify_board import BoardRectifierGateway
@@ -11,6 +12,12 @@ from packages.domain.region_type import RegionType
 
 
 SVG_TAG = "{http://www.w3.org/2000/svg}svg"
+_EXT_TO_CONTENT_TYPE = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+}
 
 
 class VectorizeBoardUseCase:
@@ -20,11 +27,14 @@ class VectorizeBoardUseCase:
         detector: DetectionModelGateway,
         classifier: ClassificationModelGateway,
         vectorizers: Mapping[RegionType, SvgModelGateway],
+        *,
+        cdn: CdnStorageGateway | None = None,
     ) -> None:
         self._rectifier = rectifier
         self._detector = detector
         self._classifier = classifier
         self._vectorizers = vectorizers
+        self._cdn = cdn
 
     def execute(
         self,
@@ -34,6 +44,15 @@ class VectorizeBoardUseCase:
         task_id: str | None = None,
     ) -> str:
         rectified = self._rectifier.rectify(board=board, bounding_box=polygon)
+        if self._cdn is not None and rectified.board.id:
+            ext = rectified.board.extension.lower()
+            if ext and not ext.startswith("."):
+                ext = f".{ext}"
+            self._cdn.upload_object(
+                key=f"rectified/{rectified.board.id}",
+                data=rectified.board.data,
+                content_type=_EXT_TO_CONTENT_TYPE.get(ext, "image/png"),
+            )
 
         detection = self._detector.predict(board=rectified.board)
         if not detection.boxes:
