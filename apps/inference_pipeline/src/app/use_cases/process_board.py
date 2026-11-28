@@ -1,5 +1,8 @@
+import io
 from pathlib import PurePosixPath
 import uuid
+
+from PIL import Image
 
 from app.dtos.cdn import CdnUploadResultDTO
 from app.interfaces.cdn_storage import CdnStorageGateway
@@ -34,7 +37,7 @@ class ProcessBoardUseCase:
     def execute(
         self,
         board_id: str,
-        polygon: BoundingBox,
+        polygon: BoundingBox | None = None, # Frontend hasn't implemented manual ROI yet 
         *,
         trace_id: str | None = None,
         board_key: str | None = None,
@@ -65,9 +68,11 @@ class ProcessBoardUseCase:
             extension=extension,
         )
 
+        resolved_polygon = polygon or _full_frame_polygon(downloaded.data)
+
         svg = self._vectorize_board.execute(
             board=board,
-            polygon=polygon,
+            polygon=resolved_polygon,
             task_id=active_trace_id,
         )
 
@@ -88,6 +93,14 @@ class ProcessBoardUseCase:
         )
 
         return uploaded
+
+
+def _full_frame_polygon(image_bytes: bytes) -> BoundingBox:
+    with Image.open(io.BytesIO(image_bytes)) as img:
+        width, height = img.size
+    if width <= 0 or height <= 0:
+        raise ValueError(f"Invalid board image dimensions: {width}x{height}")
+    return BoundingBox.from_xyxy(0, 0, width, height)
 
 
 def _resolve_extension(*, key: str, content_type: str | None, default: str) -> str:
