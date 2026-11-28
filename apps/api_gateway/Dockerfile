@@ -19,6 +19,11 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 COPY packages/ packages/
 COPY apps/api_gateway/ apps/api_gateway/
 
+RUN useradd --create-home --shell /bin/bash appuser \
+    && chown -R appuser:appuser /workspace
+
+USER appuser
+
 ENV PYTHONPATH=/workspace/apps/api_gateway/src:/workspace
 WORKDIR /workspace/apps/api_gateway
 

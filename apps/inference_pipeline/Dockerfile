@@ -30,7 +30,11 @@ RUN mkdir -p /workspace/apps/inference_pipeline/src/infra/grpc/generated \
         /workspace/packages/contracts/siglip2.proto \
         /workspace/packages/contracts/inksight.proto \
         /workspace/packages/contracts/deepsketch.proto \
-    && uv pip uninstall --system grpcio-tools
+    && uv pip uninstall --system grpcio-tools \
+    && useradd --create-home --shell /bin/bash appuser \
+    && chown -R appuser:appuser /workspace
+
+USER appuser
 
 ENV PYTHONPATH=/workspace/apps/inference_pipeline/src:/workspace/apps/inference_pipeline/src/infra/grpc/generated:/workspace
 WORKDIR /workspace/apps/inference_pipeline
