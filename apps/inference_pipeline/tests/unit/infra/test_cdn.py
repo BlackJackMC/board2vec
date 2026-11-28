@@ -5,7 +5,7 @@ from app.dtos.cdn import CdnDownloadResultDTO, CdnUploadResultDTO
 from infra.cdn import GarageCdnStorage
 
 
-def test_garage_cdn_upload_svg_signs_request_and_returns_dto() -> None:
+def test_garage_cdn_upload_object_signs_request_and_returns_dto() -> None:
     captured: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -22,7 +22,7 @@ def test_garage_cdn_upload_svg_signs_request_and_returns_dto() -> None:
         client=client,
     )
 
-    result = storage.upload_svg("board-123", "<svg/>")
+    result = storage.upload_object("results/board-123.svg", b"<svg/>", "image/svg+xml")
 
     assert isinstance(result, CdnUploadResultDTO)
     assert result.bucket == "board2vec"
@@ -63,7 +63,7 @@ def test_garage_cdn_download_object_returns_dto() -> None:
     )
 
 
-def test_garage_cdn_upload_requires_board_id() -> None:
+def test_garage_cdn_upload_requires_key() -> None:
     storage = GarageCdnStorage(client=httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200))))
-    with pytest.raises(ValueError, match="board_id"):
-        storage.upload_svg("", "<svg/>")
+    with pytest.raises(ValueError, match="Object key"):
+        storage.upload_object("", b"<svg/>", "image/svg+xml")

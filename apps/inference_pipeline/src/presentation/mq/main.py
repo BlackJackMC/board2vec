@@ -202,13 +202,14 @@ def build_use_case(
         RegionType.HANDWRITING: stack.enter_context(InkSightModel()),
         RegionType.SKETCH: stack.enter_context(DeepSketchModel()),
     }
+    cdn = stack.enter_context(GarageCdnStorage())
     vectorize_use_case = VectorizeBoardUseCase(
         rectifier=rectifier,
         detector=detector,
         classifier=classifier,
         vectorizers=vectorizers,
+        cdn=cdn,
     )
-    cdn = stack.enter_context(GarageCdnStorage())
     event_publisher = stack.enter_context(RabbitMQEventPublisher(rabbitmq_url=rabbitmq_url))
     return ProcessBoardUseCase(
         vectorize_board=vectorize_use_case,

@@ -38,7 +38,6 @@ class GarageCdnStorage(CdnStorageGateway):
         region: str | None = None,
         access_key: str | None = None,
         secret_key: str | None = None,
-        svg_prefix: str = "results",
         timeout: float = 30.0,
         client: httpx.Client | None = None,
     ) -> None:
@@ -47,7 +46,6 @@ class GarageCdnStorage(CdnStorageGateway):
         self.region = region or os.getenv("CDN_REGION", DEFAULT_CDN_REGION)
         self.access_key = access_key or os.getenv("CDN_ACCESS_KEY", DEFAULT_CDN_ACCESS_KEY)
         self.secret_key = secret_key or os.getenv("CDN_SECRET_KEY", DEFAULT_CDN_SECRET_KEY)
-        self.svg_prefix = svg_prefix.strip("/")
         self.timeout = timeout
         self._owns_client = client is None
         self._client = client or httpx.Client(timeout=timeout)
@@ -124,27 +122,30 @@ class GarageCdnStorage(CdnStorageGateway):
         canonical_uri = f"/{self.bucket}/{quoted_key}"
         return f"{self.endpoint}{canonical_uri}", canonical_uri
 
-    def upload_svg(self, board_id: str, svg: str) -> CdnUploadResultDTO:
-        if not board_id:
-            raise ValueError("board_id is required to upload SVG to CDN")
+    def upload_object(
+        self,
+        key: str,
+        data: bytes,
+        content_type: str,
+    ) -> CdnUploadResultDTO:
+        if not key:
+            raise ValueError("Object key is required to upload to CDN")
 
-        key = f"{self.svg_prefix}/{board_id}.svg" if self.svg_prefix else f"{board_id}.svg"
-        payload = svg.encode("utf-8")
-        content_type = "image/svg+xml"
-        url, canonical_uri = self._object_url(key)
+        normalized_key = key.lstrip("/")
+        url, canonical_uri = self._object_url(normalized_key)
         headers = self._sign_headers(
             method="PUT",
             canonical_uri=canonical_uri,
-            payload=payload,
+            payload=data,
             content_type=content_type,
         )
 
-        response = self._client.put(url, content=payload, headers=headers)
+        response = self._client.put(url, content=data, headers=headers)
         response.raise_for_status()
 
         return CdnUploadResultDTO(
             bucket=self.bucket,
-            key=key,
+            key=normalized_key,
             url=url,
             content_type=content_type,
         )

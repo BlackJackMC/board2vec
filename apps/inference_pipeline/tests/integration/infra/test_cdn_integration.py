@@ -15,7 +15,11 @@ def test_garage_cdn_upload_and_download_svg_integration(
     svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path d="M 0 0 L 10 10"/></svg>'
 
     with GarageCdnStorage(**garage_cdn_config) as storage:
-        uploaded = storage.upload_svg(board_id, svg)
+        uploaded = storage.upload_object(
+            f"results/{board_id}.svg",
+            svg.encode("utf-8"),
+            "image/svg+xml",
+        )
         assert isinstance(uploaded, CdnUploadResultDTO)
         assert uploaded.bucket == garage_cdn_config["bucket"]
         assert uploaded.key == f"results/{board_id}.svg"

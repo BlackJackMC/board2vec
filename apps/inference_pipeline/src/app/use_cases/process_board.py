@@ -23,11 +23,13 @@ class ProcessBoardUseCase:
         event_publisher: EventPublisherGateway,
         *,
         uploads_prefix: str = "uploads",
+        results_prefix: str = "results",
     ) -> None:
         self._vectorize_board = vectorize_board
         self._cdn = cdn
         self._event_publisher = event_publisher
         self._uploads_prefix = uploads_prefix.strip("/")
+        self._results_prefix = results_prefix.strip("/")
 
     def execute(
         self,
@@ -69,7 +71,16 @@ class ProcessBoardUseCase:
             task_id=active_trace_id,
         )
 
-        uploaded = self._cdn.upload_svg(board_id=board_id, svg=svg)
+        result_key = (
+            f"{self._results_prefix}/{board_id}.svg"
+            if self._results_prefix
+            else f"{board_id}.svg"
+        )
+        uploaded = self._cdn.upload_object(
+            key=result_key,
+            data=svg.encode("utf-8"),
+            content_type="image/svg+xml",
+        )
 
         self._event_publisher.publish_task_completed(
             trace_id=active_trace_id,
