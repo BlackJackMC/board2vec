@@ -52,6 +52,7 @@ class MongoBoardRepository:
                 "filename": record.filename,
                 "content_type": record.content_type,
                 "size_bytes": record.size_bytes,
+                "polygon": record.polygon,
             }
         )
         return record
@@ -66,6 +67,7 @@ class MongoBoardRepository:
             filename=str(document.get("filename", "")),
             content_type=str(document.get("content_type", "")),
             size_bytes=int(document.get("size_bytes", 0)),
+            polygon=document.get("polygon"),
         )
 
     def save(self, board_id: str, record: BoardRecordPort) -> None:
@@ -75,6 +77,7 @@ class MongoBoardRepository:
                 "$set": {
                     "status": record.status,
                     "result_url": record.result_url,
+                    "polygon": record.polygon,
                 }
             },
         )

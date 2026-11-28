@@ -10,6 +10,7 @@ class BoardRecord:
     filename: str = ""
     content_type: str = ""
     size_bytes: int = 0
+    polygon: list[list[float]] | None = None
 
 
 class MemoryBoardRepository:

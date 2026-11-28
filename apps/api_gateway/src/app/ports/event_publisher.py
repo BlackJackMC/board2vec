@@ -8,4 +8,9 @@ class BoardEventPublishError(RuntimeError):
 
 
 class BoardEventPublisherPort(Protocol):
-    def publish_board_uploaded(self, board_id: str, trace_id: str) -> None: ...
+    def publish_board_uploaded(
+        self,
+        board_id: str,
+        trace_id: str,
+        polygon: list[list[float]] | None = None,
+    ) -> None: ...

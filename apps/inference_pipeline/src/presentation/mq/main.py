@@ -175,11 +175,13 @@ class InferencePipelineMQWorker:
         retry_key = (event.trace_id, event.board_id)
         try:
             polygon: BoundingBox | None = None
-            if self._polygon_loader is not None:
+            if event.polygon is not None:
+                polygon = BoundingBox(event.polygon)
+            elif self._polygon_loader is not None:
                 polygon = await self._polygon_loader(event.board_id)
             else:
                 logger.info(
-                    "No polygon_loader configured for board_id=%s; "
+                    "No polygon provided for board_id=%s; "
                     "defaulting to full-frame polygon",
                     event.board_id,
                 )
