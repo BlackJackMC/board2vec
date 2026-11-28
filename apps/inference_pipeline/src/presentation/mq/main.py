@@ -179,7 +179,8 @@ class InferencePipelineMQWorker:
                 polygon = await self._polygon_loader(event.board_id)
             else:
                 logger.info(
-                    "No polygon_loader configured for board_id=%s; defaulting to full-frame polygon",
+                    "No polygon_loader configured for board_id=%s; "
+                    "defaulting to full-frame polygon",
                     event.board_id,
                 )
 
@@ -202,7 +203,8 @@ class InferencePipelineMQWorker:
             if attempts < self._max_retries:
                 self._retry_counts[retry_key] = attempts
                 logger.exception(
-                    "Failed processing Board.Uploaded event (attempt %d/%d, trace_id=%s, board_id=%s); requeuing",
+                    "Failed processing Board.Uploaded event "
+                    "(attempt %d/%d, trace_id=%s, board_id=%s); requeuing",
                     attempts,
                     self._max_retries,
                     event.trace_id,
@@ -212,7 +214,8 @@ class InferencePipelineMQWorker:
             else:
                 self._retry_counts.pop(retry_key, None)
                 logger.exception(
-                    "Exhausted %d attempts for Board.Uploaded event (trace_id=%s, board_id=%s); dead-lettering",
+                    "Exhausted %d attempts for Board.Uploaded event "
+                    "(trace_id=%s, board_id=%s); dead-lettering",
                     self._max_retries,
                     event.trace_id,
                     event.board_id,

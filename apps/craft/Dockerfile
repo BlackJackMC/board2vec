@@ -13,6 +13,11 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY packages/domain/ packages/domain/
 COPY apps/craft/ apps/craft/
 
+RUN useradd --create-home --shell /bin/bash appuser \
+    && chown -R appuser:appuser /workspace
+
+USER appuser
+
 ENV PYTHONPATH=/workspace/apps/craft/src:/workspace/apps/craft/generated:/workspace
 WORKDIR /workspace/apps/craft
 
