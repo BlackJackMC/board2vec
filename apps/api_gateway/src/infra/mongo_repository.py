@@ -3,50 +3,14 @@ from __future__ import annotations
 import os
 from typing import Any
 
+from app.ports.board_repository import BoardRecordPort
+from infra.memory_repository import BoardRecord
+
 DEFAULT_DB_URL = (
     "mongodb://board2vec_user:board2vec_password@localhost:27017/board2vec?authSource=board2vec"
 )
 DEFAULT_DB_NAME = "board2vec"
 DEFAULT_COLLECTION_NAME = "boards"
-
-
-class MongoBoardRecord:
-    def __init__(
-        self,
-        collection: Any,
-        *,
-        board_id: str,
-        status: str = "pending",
-        result_url: str | None = None,
-        filename: str = "",
-        content_type: str = "",
-        size_bytes: int = 0,
-    ) -> None:
-        self._collection = collection
-        self._board_id = board_id
-        self._status = status
-        self._result_url = result_url
-        self.filename = filename
-        self.content_type = content_type
-        self.size_bytes = size_bytes
-
-    @property
-    def status(self) -> str:
-        return self._status
-
-    @status.setter
-    def status(self, value: str) -> None:
-        self._status = value
-        self._collection.update_one({"_id": self._board_id}, {"$set": {"status": value}})
-
-    @property
-    def result_url(self) -> str | None:
-        return self._result_url
-
-    @result_url.setter
-    def result_url(self, value: str | None) -> None:
-        self._result_url = value
-        self._collection.update_one({"_id": self._board_id}, {"$set": {"result_url": value}})
 
 
 class MongoBoardRepository:
@@ -74,40 +38,45 @@ class MongoBoardRepository:
 
     def create(
         self, board_id: str, filename: str, content_type: str, size_bytes: int
-    ) -> MongoBoardRecord:
-        collection = self._get_collection()
-        document = {
-            "_id": board_id,
-            "status": "pending",
-            "result_url": None,
-            "filename": filename,
-            "content_type": content_type,
-            "size_bytes": size_bytes,
-        }
-        collection.insert_one(document)
-        return MongoBoardRecord(
-            collection,
-            board_id=board_id,
-            status="pending",
-            result_url=None,
+    ) -> BoardRecord:
+        record = BoardRecord(
             filename=filename,
             content_type=content_type,
             size_bytes=size_bytes,
         )
+        self._get_collection().insert_one(
+            {
+                "_id": board_id,
+                "status": record.status,
+                "result_url": record.result_url,
+                "filename": record.filename,
+                "content_type": record.content_type,
+                "size_bytes": record.size_bytes,
+            }
+        )
+        return record
 
-    def get(self, board_id: str) -> MongoBoardRecord | None:
-        collection = self._get_collection()
-        document = collection.find_one({"_id": board_id})
+    def get(self, board_id: str) -> BoardRecord | None:
+        document = self._get_collection().find_one({"_id": board_id})
         if document is None:
             return None
-        return MongoBoardRecord(
-            collection,
-            board_id=board_id,
+        return BoardRecord(
             status=str(document.get("status", "pending")),
             result_url=document.get("result_url"),
             filename=str(document.get("filename", "")),
             content_type=str(document.get("content_type", "")),
             size_bytes=int(document.get("size_bytes", 0)),
+        )
+
+    def save(self, board_id: str, record: BoardRecordPort) -> None:
+        self._get_collection().update_one(
+            {"_id": board_id},
+            {
+                "$set": {
+                    "status": record.status,
+                    "result_url": record.result_url,
+                }
+            },
         )
 
     def clear(self) -> None:

@@ -30,6 +30,9 @@ class MemoryBoardRepository:
     def get(self, board_id: str) -> BoardRecord | None:
         return self._boards.get(board_id)
 
+    def save(self, board_id: str, record: BoardRecord) -> None:
+        self._boards[board_id] = record
+
     def clear(self) -> None:
         self._boards.clear()
 

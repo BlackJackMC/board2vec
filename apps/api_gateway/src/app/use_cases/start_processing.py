@@ -31,9 +31,11 @@ class StartBoardProcessing:
 
         trace_id = str(uuid4())
         board.status = "processing"
+        self._repository.save(board_id, board)
         try:
             self._publisher.publish_board_uploaded(board_id, trace_id)
         except Exception:
             board.status = "pending"
+            self._repository.save(board_id, board)
             raise
         return trace_id
