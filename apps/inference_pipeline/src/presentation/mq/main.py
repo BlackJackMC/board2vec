@@ -143,13 +143,15 @@ class InferencePipelineMQWorker:
         )
 
         try:
-            if self._polygon_loader is None:
-                raise NotImplementedError(
-                    "No polygon_loader configured to resolve the board polygon for "
-                    f"board_id={event.board_id}"
+            polygon: BoundingBox | None = None
+            if self._polygon_loader is not None:
+                polygon = await self._polygon_loader(event.board_id)
+            else:
+                logger.info(
+                    "No polygon_loader configured for board_id=%s; defaulting to full-frame polygon",
+                    event.board_id,
                 )
 
-            polygon = await self._polygon_loader(event.board_id)
             await asyncio.to_thread(
                 self._use_case.execute,
                 board_id=event.board_id,
