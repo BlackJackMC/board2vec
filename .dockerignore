@@ -11,6 +11,5 @@
 data/
 docs/
 tests/
-meeting-intelligence-assistant-frontend/
 *.log
 .env
