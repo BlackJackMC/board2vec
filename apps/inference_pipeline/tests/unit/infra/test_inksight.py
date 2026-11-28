@@ -1,4 +1,5 @@
 from concurrent import futures
+from uuid import UUID
 
 import grpc
 import pytest
@@ -66,11 +67,15 @@ def test_inksight_predict_returns_ordered_vectorization_dto() -> None:
 
     assert isinstance(result, VectorizationResultDTO)
     assert servicer.requests[0].image_id == "img-1"
-    assert result.results == (
-        RegionVectorizationDTO(region_id="0", svg="<svg data-id='0'/>"),
-        RegionVectorizationDTO(region_id="1", svg="<svg data-id='1'/>"),
+    sent_ids = [region.region_id for region in servicer.requests[0].regions]
+    assert len(sent_ids) == 2
+    for region_id in sent_ids:
+        UUID(region_id)
+    assert result.results == tuple(
+        RegionVectorizationDTO(region_id=rid, svg=f"<svg data-id='{rid}'/>")
+        for rid in sent_ids
     )
-    assert result.svgs == ("<svg data-id='0'/>", "<svg data-id='1'/>")
+    assert result.svgs == tuple(f"<svg data-id='{rid}'/>" for rid in sent_ids)
 
 
 def test_inksight_rejects_wrong_result_count() -> None:
