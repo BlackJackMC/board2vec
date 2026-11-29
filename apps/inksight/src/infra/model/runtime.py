@@ -1,3 +1,4 @@
+import logging
 import os
 import re
 import xml.etree.ElementTree as ET
@@ -9,7 +10,10 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+logger = logging.getLogger(__name__)
+
 MODEL_SIZE = 224
+DEFAULT_BATCH_SIZE = 16
 TOKEN_RE = re.compile(r"<ink_token_(\d+)>")
 
 
@@ -17,7 +21,7 @@ def load_model(model_path: str):
     os.environ.setdefault("TF_USE_LEGACY_KERAS", "1")
 
     import tensorflow as tf
-    import tensorflow_text  # Registers the text ops used by SavedModel.
+    import tensorflow_text  
 
     if Path(model_path).is_dir():
         model = tf.saved_model.load(model_path)
@@ -98,6 +102,14 @@ def decode_ink(text: str) -> list[list[tuple[int, int]]]:
     return strokes
 
 
+def _decode_output_texts(raw_output: np.ndarray) -> list[str]:
+    texts: list[str] = []
+    for item in raw_output:
+        value = item[0] if getattr(item, "ndim", 0) > 0 else item
+        texts.append(value.decode("utf-8") if isinstance(value, (bytes, bytearray)) else str(value))
+    return texts
+
+
 def predict_ink(image: np.ndarray, tf, infer) -> list[list[tuple[int, int]]]:
     encoded = tf.reshape(tf.io.encode_jpeg(image), (1, 1))
 
@@ -106,12 +118,101 @@ def predict_ink(image: np.ndarray, tf, infer) -> list[list[tuple[int, int]]]:
             "input_text": tf.constant([prompt], dtype=tf.string),
             "image/encoded": encoded,
         })
-        text = outputs["output_0"].numpy()[0][0].decode("utf-8")
+        text = _decode_output_texts(outputs["output_0"].numpy())[0]
         strokes = decode_ink(text)
         if strokes:
             return strokes
 
     return []
+
+
+def predict_ink_batch(
+    images: Sequence[np.ndarray],
+    tf,
+    infer,
+    *,
+    batch_size: int = DEFAULT_BATCH_SIZE,
+) -> list[list[list[tuple[int, int]]]]:
+    if not images:
+        return []
+    if len(images) == 1 or batch_size <= 1:
+        return [predict_ink(img, tf, infer) for img in images]
+
+    results: list[list[list[tuple[int, int]]]] = [[] for _ in images]
+    step = max(1, int(batch_size))
+
+    for start in range(0, len(images), step):
+        chunk = images[start : start + step]
+        try:
+            chunk_results = _run_batch_chunk(chunk, tf, infer, fixed_batch_size=step)
+        except Exception as exc:
+            logger.warning(
+                "Batched InkSight inference (batch_size=%d) failed (%s); "
+                "falling back to sequential per-region inference.",
+                len(chunk),
+                exc,
+            )
+            chunk_results = [predict_ink(img, tf, infer) for img in chunk]
+
+        for offset, strokes in enumerate(chunk_results):
+            results[start + offset] = strokes
+
+    return results
+
+
+def _infer_padded_batch(
+    encoded_items: Sequence[object],
+    prompt: str,
+    fixed_batch_size: int,
+    tf,
+    infer,
+) -> list[str]:
+    real_count = len(encoded_items)
+    if real_count == 0:
+        return []
+    padded = list(encoded_items)
+    if real_count < fixed_batch_size:
+        padded.extend([encoded_items[-1]] * (fixed_batch_size - real_count))
+
+    encoded = tf.reshape(tf.stack(padded, axis=0), (fixed_batch_size, 1))
+    outputs = infer(**{
+        "input_text": tf.constant([prompt] * fixed_batch_size, dtype=tf.string),
+        "image/encoded": encoded,
+    })
+    return _decode_output_texts(outputs["output_0"].numpy())[:real_count]
+
+
+def _run_batch_chunk(
+    chunk: Sequence[np.ndarray],
+    tf,
+    infer,
+    *,
+    fixed_batch_size: int,
+) -> list[list[list[tuple[int, int]]]]:
+    encoded_list = [tf.io.encode_jpeg(img) for img in chunk]
+
+    texts = _infer_padded_batch(
+        encoded_list,
+        "Recognize and derender.",
+        fixed_batch_size,
+        tf,
+        infer,
+    )
+    results = [decode_ink(text) for text in texts]
+
+    empty_indices = [idx for idx, strokes in enumerate(results) if not strokes]
+    if empty_indices:
+        retry_texts = _infer_padded_batch(
+            [encoded_list[idx] for idx in empty_indices],
+            "Derender the ink.",
+            fixed_batch_size,
+            tf,
+            infer,
+        )
+        for idx, text in zip(empty_indices, retry_texts):
+            results[idx] = decode_ink(text)
+
+    return results
 
 def render_svg(
     strokes: Sequence[Sequence[tuple[int, int]]],
