@@ -5,7 +5,7 @@ services:
         reservations:
           devices:
             - driver: nvidia
-              count: 1
+              device_ids: ["${AUX_GPU_ID:-0}"]
               capabilities: [gpu]
 
   deepsketch:
@@ -16,7 +16,7 @@ services:
         reservations:
           devices:
             - driver: nvidia
-              count: 1
+              device_ids: ["${AUX_GPU_ID:-0}"]
               capabilities: [gpu]
 
   siglip2:
@@ -25,23 +25,24 @@ services:
         reservations:
           devices:
             - driver: nvidia
-              count: 1
+              device_ids: ["${AUX_GPU_ID:-0}"]
               capabilities: [gpu]
 
   inksight:
     environment:
       TF_FORCE_GPU_ALLOW_GROWTH: "true"
+      INKSIGHT_BATCH_SIZE: ${INKSIGHT_BATCH_SIZE:-16}
     deploy:
       resources:
         reservations:
           devices:
             - driver: nvidia
-              count: 1
+              device_ids: ["${INKSIGHT_GPU_ID:-0}"]
               capabilities: [gpu]
 
   inference_pipeline:
     environment:
       CRAFT_GRPC_TIMEOUT_SECONDS: ${CRAFT_GRPC_TIMEOUT_SECONDS:-60}
       SIGLIP2_GRPC_TIMEOUT_SECONDS: ${SIGLIP2_GRPC_TIMEOUT_SECONDS:-60}
-      INKSIGHT_GRPC_TIMEOUT_SECONDS: ${INKSIGHT_GRPC_TIMEOUT_SECONDS:-300}
+      INKSIGHT_GRPC_TIMEOUT_SECONDS: ${INKSIGHT_GRPC_TIMEOUT_SECONDS:-1200}
       DEEPSKETCH_GRPC_TIMEOUT_SECONDS: ${DEEPSKETCH_GRPC_TIMEOUT_SECONDS:-180}
